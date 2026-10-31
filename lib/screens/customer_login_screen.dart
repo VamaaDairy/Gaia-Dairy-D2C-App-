@@ -333,10 +333,16 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
           child: Text(_error!, style: const TextStyle(color: Color(0xFFB3202D), fontWeight: FontWeight.w600)),
         );
 
-  Widget _logo() => Image.asset('assets/images/gaia-logo.jpg', height: 64, alignment: Alignment.centerLeft, fit: BoxFit.contain);
+  /// A short phone: smaller logo and title, so the number and the pad both fit without scrolling.
+  bool get _compact => MediaQuery.sizeOf(context).height < 700;
+
+  /// A very short phone has no room for the logo at all.
+  bool get _tiny => MediaQuery.sizeOf(context).height < 620;
+
+  Widget _logo() => _tiny ? const SizedBox.shrink() : Image.asset('assets/images/gaia-logo.jpg', height: _compact ? 40 : 64, alignment: Alignment.centerLeft, fit: BoxFit.contain);
 
   Widget _title(String title, String sub) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        Text(title, style: TextStyle(fontSize: _compact ? 22 : 26, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text(sub, style: const TextStyle(color: Brand.muted, fontSize: 14.5, height: 1.4)),
       ]);
@@ -365,11 +371,11 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               ...top,
-              const SizedBox(height: 28),
+              SizedBox(height: _compact ? 14 : 28),
               Center(child: display),
-              const SizedBox(height: 12),
+              SizedBox(height: _compact ? 4 : 12),
               SizedBox(
-                height: 44,
+                height: _compact ? 32 : 44,
                 child: Center(
                   child: _busy
                       ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
@@ -387,7 +393,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (action != null) ...[SizedBox(width: double.infinity, child: action), const SizedBox(height: 8)],
+            if (action != null) ...[SizedBox(width: double.infinity, height: _compact ? 48 : null, child: action), const SizedBox(height: 8)],
             PinPad(
               value: value,
               length: length,
@@ -451,7 +457,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     return _padPage(
       top: [
         _logo(),
-        const SizedBox(height: 20),
+        SizedBox(height: _tiny ? 0 : _compact ? 10 : 20),
         _title(
           reset ? 'Reset your PIN' : signUp ? 'Your mobile number' : 'Welcome back',
           widget.reason ??
@@ -461,19 +467,24 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
                       ? 'We will text a code to confirm your number.'
                       : 'Sign in with your mobile number and 5-digit PIN.'),
         ),
-        if (!reset && !signUp) ...[const SizedBox(height: 18), _modeTabs()],
+        if (!reset && !signUp) ...[SizedBox(height: _compact ? 12 : 18), _modeTabs()],
       ],
       display: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(color: Brand.accentTint, borderRadius: BorderRadius.circular(14), border: Border.all(color: _error != null ? Brand.danger : Brand.accent, width: 2)),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _error != null ? Brand.danger : Brand.accent, width: 2)),
         child: Row(children: [
           const Icon(Icons.phone_outlined, color: Brand.muted),
           const SizedBox(width: 10),
           const Text('+91', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Brand.muted)),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(_phone.text.isEmpty ? 'Mobile number' : _phoneShown, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: _phone.text.isEmpty ? Brand.muted : Brand.ink)),
+            // one line on any width: a narrow phone shrinks the number instead of wrapping it
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(_phone.text.isEmpty ? 'Mobile number' : _phoneShown, maxLines: 1, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: _phone.text.isEmpty ? Brand.muted : Brand.ink)),
+            ),
           ),
         ]),
       ),
@@ -496,7 +507,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     return _padPage(
       top: [
         _logo(),
-        const SizedBox(height: 20),
+        SizedBox(height: _tiny ? 0 : _compact ? 10 : 20),
         _title('Enter your PIN', 'Your 5-digit PIN for +91 $_digits.'),
       ],
       display: PinDots(filled: _pin.text.length, error: _error != null),
@@ -519,7 +530,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     return _padPage(
       top: [
         _logo(),
-        const SizedBox(height: 20),
+        SizedBox(height: _tiny ? 0 : _compact ? 10 : 20),
         _title('Enter the code', 'We texted a 6-digit code to +91 $_digits. It works for 10 minutes.'),
       ],
       display: CodeBoxes(controller: _otp, length: 6, otp: true, systemKeyboard: false, hasError: _wrongOtp),
@@ -554,7 +565,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     return _padPage(
       top: [
         _logo(),
-        const SizedBox(height: 20),
+        SizedBox(height: _tiny ? 0 : _compact ? 10 : 20),
         _title(
           confirm ? 'Confirm your PIN' : (_mode == _Mode.reset ? 'Choose a new PIN' : 'Create your PIN'),
           confirm ? 'Enter the same 5 digits once more.' : 'Pick a 5-digit PIN. You will use it every time you sign in.',

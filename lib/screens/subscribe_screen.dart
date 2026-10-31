@@ -204,7 +204,8 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
         children: [
           // the product, big, with its saving in the corner
           SizedBox(
-            height: 260,
+            // big on a normal phone, smaller on a short one so the choices below stay in reach
+            height: (MediaQuery.sizeOf(context).height * 0.32).clamp(170.0, 260.0),
             child: Stack(children: [
               Positioned.fill(
                 child: Padding(

@@ -52,10 +52,10 @@ class PinPad extends StatelessWidget {
     onChanged(value.substring(0, value.length - 1));
   }
 
-  Widget _key(Widget child, VoidCallback? onTap, {VoidCallback? onLongPress}) {
+  Widget _key(double height, Widget child, VoidCallback? onTap, {VoidCallback? onLongPress}) {
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.all(5),
+        padding: EdgeInsets.all(height < 56 ? 4 : 5),
         child: Material(
           color: onTap == null ? Colors.transparent : Colors.white,
           shape: RoundedRectangleBorder(
@@ -66,28 +66,29 @@ class PinPad extends StatelessWidget {
             borderRadius: BorderRadius.circular(18),
             onTap: onTap,
             onLongPress: onLongPress,
-            child: SizedBox(height: 62, child: Center(child: child)),
+            child: SizedBox(height: height, child: Center(child: child)),
           ),
         ),
       ),
     );
   }
 
-  Widget _num(String d) => _key(Text(d, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)), () => _digit(d));
-
   @override
   Widget build(BuildContext context) {
+    // thumb-sized on a normal phone, shorter on a small one so the number above the pad stays in view
+    final h = (MediaQuery.sizeOf(context).height * 0.075).clamp(44.0, 62.0);
+    Widget num(String d) => _key(h, Text(d, style: TextStyle(fontSize: h < 56 ? 22 : 26, fontWeight: FontWeight.w700)), () => _digit(d));
     return Column(mainAxisSize: MainAxisSize.min, children: [
       for (final row in const [
         ['1', '2', '3'],
         ['4', '5', '6'],
         ['7', '8', '9'],
       ])
-        Row(children: [for (final d in row) _num(d)]),
+        Row(children: [for (final d in row) num(d)]),
       Row(children: [
-        _key(const SizedBox.shrink(), null),
-        _num('0'),
-        _key(const Icon(Icons.backspace_outlined, size: 26), value.isEmpty ? null : _back, onLongPress: () => onChanged('')),
+        _key(h, const SizedBox.shrink(), null),
+        num('0'),
+        _key(h, const Icon(Icons.backspace_outlined, size: 26), value.isEmpty ? null : _back, onLongPress: () => onChanged('')),
       ]),
     ]);
   }
