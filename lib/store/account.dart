@@ -232,6 +232,13 @@ class AccountStore extends Notifier<Account> {
     return fresh;
   }
 
+  /// The customer's stars for the delivery partner of a delivered order.
+  Future<Order> rate(Order o, int stars, String note) async {
+    final fresh = await _api.rateDelivery(o.accessKey, stars, note);
+    _put(fresh);
+    return fresh;
+  }
+
   void _put(Order fresh) => state = state.copyWith(orders: [for (final x in state.orders) x.accessKey == fresh.accessKey ? fresh : x]);
 
   /// One order, fresh from the backend (for the status screen).

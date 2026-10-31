@@ -239,6 +239,11 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
               ]),
             ),
             if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: Text(_error!, style: const TextStyle(color: Brand.danger))),
+            // how was the delivery? 5 stars for the delivery partner
+            if (delivered && r != null) ...[
+              band(),
+              _RateDelivery(order: o, onRated: (fresh) => setState(() => _order = fresh)),
+            ],
             // who is bringing it, and the code for the door
             if (o.isOpen && (r != null || o.deliveryOtp != null)) ...[
               const Divider(),
@@ -374,4 +379,115 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           ],
         ),
       );
+}
+
+
+/// "How was your delivery?" - five stars for the delivery partner and an optional note, once the order is
+/// delivered. Shows the stars given afterwards; tapping them again changes the rating.
+class _RateDelivery extends ConsumerStatefulWidget {
+  const _RateDelivery({required this.order, required this.onRated});
+  final Order order;
+  final ValueChanged<Order> onRated;
+
+  @override
+  ConsumerState<_RateDelivery> createState() => _RateDeliveryState();
+}
+
+class _RateDeliveryState extends ConsumerState<_RateDelivery> {
+  late int _stars = widget.order.riderRating ?? 0;
+  late final _note = TextEditingController(text: widget.order.riderRatingNote ?? '');
+  bool _editing = false;
+  bool _busy = false;
+  String? _error;
+
+  static const _words = ['', 'Poor', 'Could be better', 'Good', 'Very good', 'Excellent'];
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final fresh = await ref.read(accountProvider.notifier).rate(widget.order, _stars, _note.text.trim());
+      widget.onRated(fresh);
+      if (mounted) setState(() => _editing = false);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not send. Try again.');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rider = widget.order.rider!;
+    final rated = widget.order.riderRating != null && !_editing;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: Brand.surface,
+            child: Text(rider.name.isEmpty ? '?' : rider.name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: Brand.ink)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(rated ? 'Thanks for rating' : 'How was your delivery?', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 2),
+              Text(rated ? 'You rated ${rider.name}' : 'Rate ${rider.name}', style: const TextStyle(color: Brand.muted, fontSize: 13)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Row(children: [
+          for (var i = 1; i <= 5; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: InkResponse(
+                radius: 26,
+                onTap: _busy
+                    ? null
+                    : () => setState(() {
+                          _stars = i;
+                          _editing = true;
+                        }),
+                child: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 40, color: i <= _stars ? const Color(0xFFF5A623) : const Color(0xFFCBD2DE)),
+              ),
+            ),
+          const SizedBox(width: 6),
+          if (_stars > 0) Expanded(child: Text(_words[_stars], style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.muted))),
+        ]),
+        if (rated && (widget.order.riderRatingNote ?? '').isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('"${widget.order.riderRatingNote}"', style: const TextStyle(color: Brand.muted, fontStyle: FontStyle.italic)),
+        ],
+        if (_editing) ...[
+          const SizedBox(height: 14),
+          TextField(
+            controller: _note,
+            maxLength: 300,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(hintText: 'Add a note (optional)', counterText: ''),
+          ),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: Brand.danger))),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy || _stars == 0 ? null : _send,
+            child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : const Text('Submit rating'),
+          ),
+        ],
+      ]),
+    );
+  }
 }

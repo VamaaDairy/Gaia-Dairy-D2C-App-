@@ -95,6 +95,10 @@ class Api {
   Future<Order> payInCash(String token, String accessKey) async =>
       Order.fromJson(await _send(() => _http.post(_u('/orders/$accessKey/cash'), headers: {..._json, 'authorization': 'Bearer $token'})));
 
+  /// Rate the delivery partner of a delivered order: 1-5 stars and an optional note.
+  Future<Order> rateDelivery(String accessKey, int stars, String note) async =>
+      Order.fromJson(await _send(() => _http.post(_u('/orders/$accessKey/rating'), headers: _json, body: jsonEncode({'stars': stars, 'note': note}))));
+
   Future<List<Order>> orders(List<String> accessKeys) async {
     if (accessKeys.isEmpty) return [];
     final j = await _send(() => _http.post(_u('/orders/lookup'), headers: _json, body: jsonEncode({'keys': accessKeys})));
