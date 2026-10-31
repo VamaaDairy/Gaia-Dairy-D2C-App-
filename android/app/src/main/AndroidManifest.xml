@@ -1,13 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- the app talks to the dashboard backend; release builds need this declared here -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- the delivery map: where the customer is, and where a rider is while on a delivery -->
+    <!-- the address picker: where the customer is, read once while it is open -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- a rider keeps sharing their position with the phone locked or another app open:
-         a location foreground service with an ongoing "Sharing your location" notification -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <!-- no location in the background: rider tracking lives in the Gaia Delivery Partner app. Removed even
+         if a plugin asks for them, so the Play Store needs no foreground service declaration -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- fingerprint / face sign-in -->
