@@ -11,10 +11,8 @@ import 'config.dart';
 import 'payments.dart';
 import 'push.dart';
 import 'screens/home_screen.dart';
-import 'screens/rider_shell.dart';
 import 'store/core.dart';
 import 'store/push.dart';
-import 'store/rider.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -83,11 +81,7 @@ class GaiaApp extends StatelessWidget {
           ref.watch(pushSyncProvider);
           return child ?? const SizedBox.shrink();
         }),
-        // a signed-in delivery partner opens straight on their deliveries
-        home: Consumer(builder: (_, ref, __) {
-          if (ref.watch(riderProvider.select((r) => r.signedIn))) return const RiderShell();
-          return const HomeShell();
-        }),
+        home: const HomeShell(),
       ),
     );
   }

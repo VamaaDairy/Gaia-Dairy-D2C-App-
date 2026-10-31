@@ -279,47 +279,6 @@ class Api {
     return RoutePath.fromJson(j);
   }
 
-  // ---- delivery riders ----
-
-  Uri _r(String path) => Uri.parse('$_base/api/rider$path');
-  Map<String, String> _auth(String token) => {..._json, 'authorization': 'Bearer $token'};
-
-  Future<({String token, RiderProfile rider})> riderLogin(String phone, String pin) async {
-    final j = await _send(() => _http.post(_r('/login'), headers: _json, body: jsonEncode({'phone': phone, 'pin': pin})));
-    final r = j['rider'] as Map<String, dynamic>;
-    return (token: j['token'] as String, rider: RiderProfile(name: r['name'] as String, phone: r['phone'] as String));
-  }
-
-  /// Finished deliveries, grouped by day (newest first, last 60 days).
-  Future<List<DeliveryDay>> riderHistory(String token) async {
-    final j = await _send(() => _http.get(_r('/history'), headers: _auth(token)));
-    return ((j['days'] as List?) ?? []).map((e) => DeliveryDay.fromJson(e as Map<String, dynamic>)).toList();
-  }
-
-  Future<List<Order>> riderOrders(String token) async {
-    final j = await _send(() => _http.get(_r('/orders'), headers: _auth(token)));
-    // one odd order must never hide the rest of the rider's list
-    final out = <Order>[];
-    for (final e in (j['orders'] as List?) ?? const []) {
-      try {
-        out.add(Order.fromJson(e as Map<String, dynamic>));
-      } catch (_) {}
-    }
-    return out;
-  }
-
-  Future<void> riderPickup(String token, int id) async {
-    await _send(() => _http.post(_r('/orders/$id/pickup'), headers: _auth(token)));
-  }
-
-  Future<void> riderDeliver(String token, int id, String otp) async {
-    await _send(() => _http.post(_r('/orders/$id/deliver'), headers: _auth(token), body: jsonEncode({'otp': otp})));
-  }
-
-  Future<void> riderLocation(String token, double lat, double lng) async {
-    await _send(() => _http.post(_r('/location'), headers: _auth(token), body: jsonEncode({'lat': lat, 'lng': lng})));
-  }
-
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() call) async {
     final http.Response r;
     try {

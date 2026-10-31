@@ -9,7 +9,6 @@ import 'customer_login_screen.dart';
 import 'edit_profile_screen.dart';
 import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
-import 'rider_login_screen.dart';
 
 /// Who you are (name, number, delivery address - all editable), your orders and
 /// subscriptions, the partner logins, and about the app.
@@ -156,10 +155,6 @@ class AccountScreen extends ConsumerWidget {
               ),
             ],
           ],
-          const SizedBox(height: 8),
-          band(),
-          heading('Partners'),
-          _Row(icon: Icons.two_wheeler_rounded, title: 'Delivery partner', subtitle: 'Sign in to deliver orders', onTap: () => _go(context, const RiderLoginScreen())),
           const SizedBox(height: 8),
           band(),
           heading('More'),
