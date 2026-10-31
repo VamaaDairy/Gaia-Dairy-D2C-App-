@@ -50,6 +50,41 @@ class SplashScreen extends StatelessWidget {
   }
 }
 
+/// Makes every screen fit any device. On a tablet (or a phone turned sideways wider than a phone) the
+/// app stays a phone-width column in the middle, so the layouts made for phones keep their proportions;
+/// the screen size it reports is that column's, since screens size their cards from it. A very large
+/// system font is capped so text grows but layouts don't break.
+class FitScreen extends StatelessWidget {
+  const FitScreen({super.key, required this.child});
+  final Widget child;
+
+  static const maxWidth = 560.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final scaled = mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.25));
+    if (mq.size.width <= maxWidth) return MediaQuery(data: scaled, child: child);
+    final side = (mq.size.width - maxWidth) / 2;
+    EdgeInsets inColumn(EdgeInsets p) =>
+        p.copyWith(left: (p.left - side).clamp(0.0, maxWidth), right: (p.right - side).clamp(0.0, maxWidth));
+    return ColoredBox(
+      color: Brand.surface,
+      child: Center(
+        child: Container(
+          width: maxWidth,
+          decoration: const BoxDecoration(color: Brand.page, boxShadow: [BoxShadow(color: Color(0x14111827), blurRadius: 24)]),
+          child: MediaQuery(
+            // the system bars only touch the column where they overlap it
+            data: scaled.copyWith(size: Size(maxWidth, mq.size.height), padding: inColumn(mq.padding), viewPadding: inColumn(mq.viewPadding)),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The app's stores (Riverpod) wrap everything; prefs and tokens are opened before it starts so
 /// every store restores instantly.
 class GaiaApp extends StatelessWidget {
@@ -79,7 +114,7 @@ class GaiaApp extends StatelessWidget {
         // registers this phone's push token for whoever is signed in
         builder: (context, child) => Consumer(builder: (_, ref, __) {
           ref.watch(pushSyncProvider);
-          return child ?? const SizedBox.shrink();
+          return FitScreen(child: child ?? const SizedBox.shrink());
         }),
         home: const HomeShell(),
       ),
