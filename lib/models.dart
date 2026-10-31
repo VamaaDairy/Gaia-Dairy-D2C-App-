@@ -147,6 +147,8 @@ class Order {
     required this.paymentStatus,
     required this.createdAt,
     this.deliveredAt,
+    this.riderRating,
+    this.riderRatingNote,
     required this.name,
     required this.phone,
     required this.address,
@@ -184,6 +186,10 @@ class Order {
 
   /// When it was handed over (delivered orders only).
   final DateTime? deliveredAt;
+
+  /// The stars (1-5) and note the customer gave the delivery partner, once they have.
+  final int? riderRating;
+  final String? riderRatingNote;
   final String name;
   final String phone;
   final String address;
@@ -205,6 +211,8 @@ class Order {
         paymentStatus: (j['paymentStatus'] as String?) ?? 'pending',
         createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
         deliveredAt: j['deliveredAt'] == null ? null : DateTime.parse(j['deliveredAt'] as String).toLocal(),
+        riderRating: (j['riderRating'] as num?)?.toInt(),
+        riderRatingNote: j['riderRatingNote'] as String?,
         name: j['name'] as String,
         phone: j['phone'] as String,
         address: j['address'] as String,
