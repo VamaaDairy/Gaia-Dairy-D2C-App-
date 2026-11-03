@@ -260,7 +260,7 @@ class _QuickCalendarState extends ConsumerState<QuickCalendar> {
                 child: Container(
                   width: 50,
                   decoration: BoxDecoration(
-                    color: on ? Colors.white : Brand.surface,
+                    color: on ? Brand.page : Brand.surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: on ? Brand.ink : Colors.transparent, width: 1.4),
                   ),
@@ -538,7 +538,7 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                       width: 56,
                       height: 56,
                       padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Brand.line), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: Brand.page, border: Border.all(color: Brand.line), borderRadius: BorderRadius.circular(12)),
                       child: ProductImage(url: s.image, radius: 0, fit: BoxFit.contain),
                     ),
                     const SizedBox(width: 14),

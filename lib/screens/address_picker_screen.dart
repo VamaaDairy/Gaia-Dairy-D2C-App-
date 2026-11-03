@@ -181,7 +181,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
             child: Column(children: [
               Row(children: [
                 Material(
-                  color: Colors.white,
+                  color: Brand.page,
                   shape: const CircleBorder(),
                   elevation: 3,
                   shadowColor: Colors.black26,
@@ -200,7 +200,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
                       decoration: InputDecoration(
                         hintText: 'Search area, street or landmark',
                         prefixIcon: const Icon(Icons.search_rounded),
-                        fillColor: Colors.white,
+                        fillColor: Brand.page,
                         suffixIcon: _searching
                             ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
                             : null,
@@ -213,7 +213,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   constraints: const BoxConstraints(maxHeight: 300),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(Brand.radius), boxShadow: Brand.lift),
+                  decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(Brand.radius), boxShadow: Brand.lift),
                   child: ListView.separated(
                     shrinkWrap: true,
                     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -236,7 +236,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
             right: 16,
             bottom: 16,
             child: Material(
-              color: Colors.white,
+              color: Brand.page,
               elevation: 3,
               shadowColor: Colors.black26,
               borderRadius: BorderRadius.circular(24),
@@ -259,7 +259,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
       bottomNavigationBar: Container(
         padding: EdgeInsets.fromLTRB(16, 18, 16, 14 + MediaQuery.paddingOf(context).bottom),
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: Brand.page,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           boxShadow: [BoxShadow(color: Color(0x1A111827), blurRadius: 18, offset: Offset(0, -4))],
         ),

@@ -261,10 +261,10 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     void open(Product p) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: p)));
 
     return [
-      // the website's hero and its navy trust band
+      // the marketing banners, moving, edge to edge along the top, then the website's navy trust band
       if (!searching) ...[
-        const SliverToBoxAdapter(child: SiteHero()),
-        const SliverToBoxAdapter(child: TrustBand()),
+        if (catalog.banners.isNotEmpty) SliverToBoxAdapter(child: BannerCarousel(banners: catalog.banners, fullBleed: true)),
+        SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: catalog.banners.isEmpty ? 0 : 18), child: const TrustBand())),
       ],
       if (!searching && catalog.categories.length > 1) ...[
         const SliverToBoxAdapter(child: SiteTitle('Shop By Category', subtitle: 'From Morning Chai To Evening Dessert')),

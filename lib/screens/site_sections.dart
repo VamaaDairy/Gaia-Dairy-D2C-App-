@@ -91,22 +91,19 @@ class TrustBand extends StatelessWidget {
       );
 
   @override
-  Widget build(BuildContext context) => Transform.translate(
-        // the top edge overlaps the hero, as on the website
-        offset: const Offset(0, -18),
-        child: Column(children: [
-          _edge(),
-          Container(
-            color: Brand.accent,
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
-            child: Row(children: [
-              for (final b in siteTrust) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Image.asset(b, height: 74, fit: BoxFit.contain))),
-            ]),
-          ),
-          // overlap a pixel so no hairline shows between the band and its edge
-          Transform.translate(offset: const Offset(0, -1), child: _edge(flip: true)),
-        ]),
-      );
+  Widget build(BuildContext context) => Column(children: [
+        // overlap a pixel so no hairline shows between the edge and the band
+        Transform.translate(offset: const Offset(0, 1), child: _edge()),
+        Container(
+          color: Brand.accent,
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
+          child: Row(children: [
+            for (final b in siteTrust) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Image.asset(b, height: 74, fit: BoxFit.contain))),
+          ]),
+        ),
+        // overlap a pixel so no hairline shows between the band and its edge
+        Transform.translate(offset: const Offset(0, -1), child: _edge(flip: true)),
+      ]);
 }
 
 /// "The Purity You Can See. The Taste You'll Never Forget." - the website's lifestyle photos, each on a

@@ -138,7 +138,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               hintText: 'e.g. ring the bell, call before delivery',
               prefixIcon: Icon(Icons.sticky_note_2_outlined, size: 20),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: Brand.page,
             ),
           ),
           const SizedBox(height: 18),
@@ -305,7 +305,7 @@ class _PayOption extends StatelessWidget {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Brand.page,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: selected ? Brand.accent : Brand.line, width: selected ? 1.6 : 1),
           ),

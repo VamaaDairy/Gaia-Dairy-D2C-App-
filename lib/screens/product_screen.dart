@@ -89,7 +89,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
     final count = ref.watch(cartProvider.select((c) => c.count));
     final top = MediaQuery.paddingOf(context).top;
     Widget round(IconData icon, String tip, VoidCallback onTap, {int badge = 0}) => Material(
-          color: Colors.white,
+          color: Brand.page,
           shape: const CircleBorder(),
           elevation: 2,
           shadowColor: Colors.black26,

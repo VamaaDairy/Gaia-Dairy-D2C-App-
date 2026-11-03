@@ -14,15 +14,18 @@ import 'widgets.dart';
 /// The swipeable strip at the top of the menu: posters and product spotlights,
 /// managed from the dashboard (Shop orders → Banners). Turns on its own every few seconds.
 class BannerCarousel extends StatefulWidget {
-  const BannerCarousel({super.key, required this.banners});
+  const BannerCarousel({super.key, required this.banners, this.fullBleed = false});
   final List<ShopBanner> banners;
+
+  /// Edge to edge with square corners: the moving backdrop along the top of the home page.
+  final bool fullBleed;
 
   @override
   State<BannerCarousel> createState() => _BannerCarouselState();
 }
 
 class _BannerCarouselState extends State<BannerCarousel> {
-  final _pages = PageController(viewportFraction: 0.92);
+  late final _pages = PageController(viewportFraction: widget.fullBleed ? 1 : 0.92);
   Timer? _timer;
   int _index = 0;
 
@@ -64,7 +67,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
     final banners = widget.banners;
     if (banners.isEmpty) return const SizedBox.shrink();
     // about 1.6 : 1 - the shape of the offer pictures, so they show whole
-    final height = ((MediaQuery.sizeOf(context).width * 0.92) / 1.6).clamp(180.0, 320.0);
+    final height = ((MediaQuery.sizeOf(context).width * (widget.fullBleed ? 1 : 0.92)) / 1.6).clamp(180.0, 340.0);
     return Column(
       children: [
         SizedBox(
@@ -78,7 +81,10 @@ class _BannerCarouselState extends State<BannerCarousel> {
               controller: _pages,
               itemCount: banners.length,
               onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (_, i) => Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: _Slide(banner: banners[i])),
+              itemBuilder: (_, i) => Padding(
+                padding: EdgeInsets.symmetric(horizontal: widget.fullBleed ? 0 : 5),
+                child: _Slide(banner: banners[i], radius: widget.fullBleed ? 0 : 22),
+              ),
             ),
           ),
         ),
@@ -104,8 +110,9 @@ class _BannerCarouselState extends State<BannerCarousel> {
 }
 
 class _Slide extends ConsumerWidget {
-  const _Slide({required this.banner});
+  const _Slide({required this.banner, this.radius = 22});
   final ShopBanner banner;
+  final double radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -137,7 +144,7 @@ class _Slide extends ConsumerWidget {
 
     return GestureDetector(
       onTap: product == null ? null : open,
-      child: ClipRRect(borderRadius: BorderRadius.circular(22), child: body),
+      child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: body),
     );
   }
 }
@@ -166,15 +173,12 @@ class _Card extends StatelessWidget {
             width: 42,
             height: 42,
             padding: const EdgeInsets.all(5),
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: Brand.page, shape: BoxShape.circle),
             child: Image.asset('assets/images/gaia-logo.png', fit: BoxFit.contain),
           ),
           const SizedBox(height: 10),
         ],
-        Text(b.title,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.12, fontWeight: FontWeight.w500, letterSpacing: -0.4)),
+        Text(b.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.12, fontWeight: FontWeight.w500, letterSpacing: -0.4)),
         if (b.subtitle != null && b.subtitle!.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(b.subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 12, height: 1.3)),
@@ -183,7 +187,7 @@ class _Card extends StatelessWidget {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(20)),
             child: Text(b.cta!, style: TextStyle(color: deep, fontSize: 12, fontWeight: FontWeight.w700)),
           ),
         ],
@@ -270,7 +274,7 @@ class _Phone extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(19),
         child: ColoredBox(
-          color: Colors.white,
+          color: Brand.page,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

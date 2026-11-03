@@ -29,7 +29,7 @@ class ProductImage extends StatelessWidget {
   Widget _placeholder() => Container(
         // white, like the pack shots themselves
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: Brand.page,
         ),
         alignment: Alignment.center,
         // the logo stays small whatever the box: half a small box, at most 110 px wide
@@ -60,12 +60,12 @@ class ProductImage extends StatelessWidget {
               fit: fit,
               memCacheWidth: px,
               fadeInDuration: const Duration(milliseconds: 150),
-              placeholder: (_, __) => Container(color: Colors.white),
+              placeholder: (_, __) => Container(color: Brand.page),
               errorWidget: (_, __, ___) => _placeholder(),
             );
           });
     final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
-    final sized = SizedBox(width: size, height: size, child: transparent ? img : ColoredBox(color: photo ? Brand.photo : Colors.white, child: img));
+    final sized = SizedBox(width: size, height: size, child: transparent ? img : ColoredBox(color: photo ? Brand.photo : Brand.page, child: img));
     if (circle) return ClipOval(child: sized);
     final clipped = ClipRRect(borderRadius: BorderRadius.circular(radius), child: sized);
     if (!outlined) return clipped;
@@ -265,7 +265,7 @@ class ProductTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = product;
     return Material(
-      color: Colors.white,
+      color: Brand.page,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Brand.line)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -283,7 +283,7 @@ class ProductTile extends ConsumerWidget {
                     Positioned.fill(
                       // the website's photo fills the box (its grey is the box's); others sit on white with room
                       child: Container(
-                        decoration: BoxDecoration(color: (p.image ?? '').startsWith('asset:') ? Brand.photo : Colors.white, borderRadius: BorderRadius.circular(14)),
+                        decoration: BoxDecoration(color: (p.image ?? '').startsWith('asset:') ? Brand.photo : Brand.page, borderRadius: BorderRadius.circular(14)),
                         clipBehavior: Clip.antiAlias,
                         padding: (p.image ?? '').startsWith('asset:') ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 10, 10, 18),
                         child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
@@ -405,7 +405,7 @@ class ProductRowCard extends StatelessWidget {
       width: width,
       height: height,
       child: Material(
-        color: Colors.white,
+        color: Brand.page,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Brand.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -472,7 +472,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       display: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: _error != null ? Brand.danger : Brand.accent, width: 2)),
+        decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(14), border: Border.all(color: _error != null ? Brand.danger : Brand.accent, width: 2)),
         child: Row(children: [
           const Icon(Icons.phone_outlined, color: Brand.muted),
           const SizedBox(width: 10),
@@ -590,7 +590,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
             height: 44,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: on ? Colors.white : Colors.transparent,
+              color: on ? Brand.page : Colors.transparent,
               borderRadius: BorderRadius.circular(11),
               boxShadow: on ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null,
             ),

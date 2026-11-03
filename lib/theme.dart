@@ -39,7 +39,7 @@ const displayFont = 'Kamal';
 TextTheme _text(TextTheme base) => base.apply(fontFamily: appFont, bodyColor: Brand.ink, displayColor: Brand.ink);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, surface: Colors.white, error: Brand.danger, brightness: Brightness.light);
+  final scheme = ColorScheme.fromSeed(seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, surface: Brand.page, error: Brand.danger, brightness: Brightness.light);
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: appFont);
   final text = _text(base.textTheme);
   final r = BorderRadius.circular(Brand.radius);
@@ -94,7 +94,7 @@ ThemeData buildTheme() {
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: Brand.ink)),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: Brand.page,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       labelStyle: text.bodyLarge!.copyWith(color: Brand.muted),
       floatingLabelStyle: text.bodyLarge!.copyWith(color: Brand.accent, fontWeight: FontWeight.w600),
@@ -109,14 +109,14 @@ ThemeData buildTheme() {
     cardTheme: CardThemeData(color: Brand.card, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: r, side: const BorderSide(color: Brand.line))),
     dividerTheme: const DividerThemeData(color: Brand.line, thickness: 1, space: 1),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       dragHandleColor: Color(0xFFD5D9E2),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       titleTextStyle: text.titleLarge!.copyWith(fontWeight: FontWeight.w800),

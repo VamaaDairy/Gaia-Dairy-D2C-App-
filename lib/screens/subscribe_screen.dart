@@ -343,7 +343,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
                         alignment: Alignment.center,
                         // a delivery day is boxed in green, a day taken out is struck through
                         decoration: BoxDecoration(
-                          color: on ? Colors.white : null,
+                          color: on ? Brand.page : null,
                           border: on ? Border.all(color: Brand.veg, width: 1.6) : null,
                           borderRadius: BorderRadius.circular(9),
                         ),
