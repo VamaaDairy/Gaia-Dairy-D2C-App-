@@ -10,12 +10,23 @@ import 'screens/subscribe_screen.dart';
 import 'store/cart.dart';
 import 'theme.dart';
 
+/// Turns the website photos' grey backdrop (233, 233, 233) into the page's cream (247, 245, 232).
+const _greyToCream = <double>[
+  247 / 233, 0, 0, 0, 0, //
+  0, 245 / 233, 0, 0, 0, //
+  0, 0, 232 / 233, 0, 0, //
+  0, 0, 0, 1, 0,
+];
+
 /// A product photo, or a soft placeholder when there isn't one (or it can't load).
 class ProductImage extends StatelessWidget {
-  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false});
+  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false, this.cream = false});
 
   /// No backdrop at all (the website's category icons sit straight on the page).
   final bool transparent;
+
+  /// A website photo on the cream page: its grey backdrop is turned into the cream (the Home rows).
+  final bool cream;
 
   final String? url;
   final double? size;
@@ -65,7 +76,18 @@ class ProductImage extends StatelessWidget {
             );
           });
     final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
-    final sized = SizedBox(width: size, height: size, child: transparent ? img : ColoredBox(color: photo ? Brand.photo : Brand.page, child: img));
+    final onCream = cream && photo;
+    final sized = SizedBox(
+      width: size,
+      height: size,
+      child: transparent
+          ? img
+          : ColoredBox(
+              color: photo && !onCream ? Brand.photo : Brand.page,
+              // on Home the photo's grey becomes the cream, channel by channel
+              child: onCream ? ColorFiltered(colorFilter: const ColorFilter.matrix(_greyToCream), child: img) : img,
+            ),
+    );
     if (circle) return ClipOval(child: sized);
     final clipped = ClipRRect(borderRadius: BorderRadius.circular(radius), child: sized);
     if (!outlined) return clipped;
@@ -418,7 +440,7 @@ class ProductRowCard extends StatelessWidget {
                 Positioned.fill(
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain)),
+                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain, cream: true)),
                   ),
                 ),
                 if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),
