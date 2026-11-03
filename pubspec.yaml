@@ -45,10 +45,16 @@ flutter:
     - assets/site/
     - assets/site/p/
     - assets/site/cat/
+    - assets/site/deco/
+    - assets/site/why/
+    - assets/site/look/
     - assets/fonts/PlusJakartaSans-OFL.txt
   # the app's typeface, shipped inside the app (works offline from the first open); SIL OFL 1.1
   fonts:
-    # the gaiadairy.com typeface (experiment)
+    # the gaiadairy.com typefaces (experiment): Kamal for titles, Baloo Bhai 2 for everything else
+    - family: Kamal
+      fonts:
+        - asset: assets/fonts/site/Kamal-400.ttf
     - family: BalooBhai2
       fonts:
         - asset: assets/fonts/site/BalooBhai2-400.ttf

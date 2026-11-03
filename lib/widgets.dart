@@ -12,7 +12,10 @@ import 'theme.dart';
 
 /// A product photo, or a soft placeholder when there isn't one (or it can't load).
 class ProductImage extends StatelessWidget {
-  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false});
+  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false});
+
+  /// No backdrop at all (the website's category icons sit straight on the page).
+  final bool transparent;
 
   final String? url;
   final double? size;
@@ -62,7 +65,7 @@ class ProductImage extends StatelessWidget {
             );
           });
     final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
-    final sized = SizedBox(width: size, height: size, child: ColoredBox(color: photo ? Brand.photo : Colors.white, child: img));
+    final sized = SizedBox(width: size, height: size, child: transparent ? img : ColoredBox(color: photo ? Brand.photo : Colors.white, child: img));
     if (circle) return ClipOval(child: sized);
     final clipped = ClipRRect(borderRadius: BorderRadius.circular(radius), child: sized);
     if (!outlined) return clipped;
@@ -89,7 +92,7 @@ class AddButton extends ConsumerWidget {
     final qty = ref.watch(cartProvider.select((c) => c.qtyOf(product.sku)));
     final cart = ref.read(cartProvider.notifier);
     final w = width ?? (large ? 160.0 : (qty == 0 ? 112.0 : 84.0));
-    final h = large ? 50.0 : 34.0;
+    final h = large ? 50.0 : 40.0;
     final r = BorderRadius.circular(large ? 14 : 9);
 
     if (qty == 0) {
@@ -159,7 +162,7 @@ class AddToCartPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // the website's solid navy "Add to Cart"
-    final r = BorderRadius.circular(8);
+    final r = BorderRadius.circular(6);
     return Material(
       color: Brand.accent,
       borderRadius: r,
@@ -168,11 +171,11 @@ class AddToCartPill extends StatelessWidget {
         borderRadius: r,
         child: Container(
           width: width,
-          height: 34,
+          height: 40,
           alignment: Alignment.center,
           child: const FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('Add to Cart', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+            child: Text('Add to Cart', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
           ),
         ),
       ),
@@ -237,9 +240,11 @@ class OffBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: const BoxDecoration(color: Brand.gaiaGreen, borderRadius: BorderRadius.only(topLeft: Radius.circular(10), bottomRight: Radius.circular(10))),
-        child: Text('$percent% OFF', style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.2)),
+        // the website's light-blue tag
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+        child: Text('$percent% Off', style: const TextStyle(color: Brand.accent, fontSize: 13, fontWeight: FontWeight.w500)),
       );
 }
 
@@ -322,6 +327,62 @@ class ProductTile extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The website's product card: the photo on its grey rounded tile (an offer tag on its corner), then on the
+/// page itself - no card around it - the name, size, price, Subscribe, and a full-width navy Add to Cart.
+class SiteProductCard extends StatelessWidget {
+  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width});
+  final Product product;
+  final VoidCallback onOpen;
+  final double width;
+
+  /// Its height at [width]: the square photo plus room for two lines of name, size, price, Subscribe and the button.
+  static double heightFor(double width) => width + 172;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    return SizedBox(
+      width: width,
+      child: GestureDetector(
+        onTap: onOpen,
+        behavior: HitTestBehavior.opaque,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: Stack(children: [
+              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain))),
+              if (p.offPercent > 0)
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+                    child: Text('${p.offPercent}% Off', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Brand.accent)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3, color: Brand.title)),
+          ),
+          SizedBox(
+            height: 18,
+            child: Text(p.size ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w500)),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(height: 24, child: PriceTag(product: p, size: 16)),
+          SizedBox(height: 28, child: Align(alignment: Alignment.centerLeft, child: SubscribeLink(product: p))),
+          const SizedBox(height: 6),
+          AddButton(product: p, width: width),
+        ]),
       ),
     );
   }

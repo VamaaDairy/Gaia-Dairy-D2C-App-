@@ -19,6 +19,9 @@ class Brand {
   static const Color line = Color(0xFFE6E2CC);
   static const Color surface = Color(0xFFEFECD9); // a shade darker than the page, for soft panels
   static const Color page = Color(0xFFF7F5E8); // the website's cream
+  static const Color title = Color(0xFF2C3C4D); // product names, as on the website
+  static const Color lavender = Color(0xFFD5D7E9); // the website's cards and bars
+  static const Color card = Color(0xFFE6E7F2); // a lighter lavender for the app's own cards (orders, account)
   static const Color photo = Color(0xFFE9E9E9); // the light grey the website's product photos are shot on
 
   /// Corner radius used everywhere: cards, buttons, inputs, sheets.
@@ -30,6 +33,9 @@ class Brand {
 
 /// The app's one typeface (bundled in assets/fonts): Baloo Bhai 2, as on gaiadairy.com.
 const appFont = 'BalooBhai2';
+
+/// The website's display face for section and page titles (it has no ₹ sign: never for prices).
+const displayFont = 'Kamal';
 TextTheme _text(TextTheme base) => base.apply(fontFamily: appFont, bodyColor: Brand.ink, displayColor: Brand.ink);
 
 ThemeData buildTheme() {
@@ -100,7 +106,7 @@ ThemeData buildTheme() {
       errorBorder: OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: Brand.danger, width: 1.2)),
       focusedErrorBorder: OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: Brand.danger, width: 1.6)),
     ),
-    cardTheme: CardThemeData(color: Colors.white, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: r, side: const BorderSide(color: Brand.line))),
+    cardTheme: CardThemeData(color: Brand.card, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: r, side: const BorderSide(color: Brand.line))),
     dividerTheme: const DividerThemeData(color: Brand.line, thickness: 1, space: 1),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,

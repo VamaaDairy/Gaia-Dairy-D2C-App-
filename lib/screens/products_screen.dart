@@ -70,7 +70,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 : Row(children: [
                     Expanded(
                       child: Text(term.isEmpty ? (current ?? 'Products') : 'Products',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: displayFont, fontSize: 26, color: Brand.accent)),
                     ),
                     Material(
                       color: Brand.surface,
@@ -92,7 +92,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       return Center(child: EmptyState(icon: Icons.wifi_off_rounded, title: 'No connection', message: catalog.error, action: 'Try again', onAction: widget.onRetry));
     }
     final gridW = MediaQuery.sizeOf(context).width - _railWidth - 1;
-    final cardW = gridW - 12 * 2;
+    final cardW = (gridW - 12 * 3) / 2;
 
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // the category rail
@@ -128,15 +128,15 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     message: term.isEmpty ? 'No products in this category yet.' : 'No product matches "${_search.text.trim()}".',
                   ),
                 ])
-              : ListView.separated(
+              : GridView.builder(
                   // a new category starts at its top
                   key: ValueKey('products-${term.isEmpty ? current : 'search'}'),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 28),
-                  // one product per row: photo on the left, the name with its quantity under it on the right
+                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 28),
+                  // the website's cards, two across
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 20, mainAxisExtent: SiteProductCard.heightFor(cardW)),
                   itemCount: shown.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (_, i) => ProductRowCard(
+                  itemBuilder: (_, i) => SiteProductCard(
                     product: shown[i],
                     width: cardW,
                     onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: shown[i]))),
@@ -170,12 +170,9 @@ class _RailItem extends StatelessWidget {
                 width: 64,
                 height: 64,
                 padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: selected ? Colors.transparent : Brand.line, width: 1),
-                ),
-                child: ProductImage(url: category.image, radius: 10, fit: BoxFit.contain),
+                // the website's category style: the plain icon, a soft grey tile on the chosen one
+                decoration: BoxDecoration(color: selected ? const Color(0xFFEDECE4) : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+                child: ProductImage(url: category.image, radius: 10, fit: BoxFit.contain, transparent: true),
               ),
               const SizedBox(height: 6),
               Text(
