@@ -144,9 +144,9 @@ ThemeData buildTheme() {
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? Brand.accent : Brand.muted)),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: Brand.surface,
-      selectedColor: Brand.accent,
-      side: BorderSide.none,
+      backgroundColor: Brand.page,
+      selectedColor: Brand.page,
+      side: const BorderSide(color: Brand.line),
       shape: const StadiumBorder(),
       labelStyle: text.labelLarge!.copyWith(fontWeight: FontWeight.w600),
     ),

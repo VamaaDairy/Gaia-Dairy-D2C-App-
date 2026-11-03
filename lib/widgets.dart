@@ -161,22 +161,23 @@ class AddToCartPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // the website's solid navy "Add to Cart"
-    final r = BorderRadius.circular(6);
-    return Material(
-      color: Brand.accent,
+    // a text link, the same as Subscribe: icon and navy words, no box
+    final r = BorderRadius.circular(8);
+    return InkWell(
+      onTap: onTap,
       borderRadius: r,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: r,
-        child: Container(
-          width: width,
-          height: 40,
-          alignment: Alignment.center,
-          child: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Add to Cart', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
-          ),
+      child: Container(
+        width: width,
+        height: 40,
+        alignment: Alignment.centerLeft,
+        child: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add_shopping_cart_rounded, size: 15, color: Brand.accent),
+            SizedBox(width: 5),
+            Text('Add to Cart', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
+            Icon(Icons.chevron_right_rounded, size: 16, color: Brand.accent),
+          ]),
         ),
       ),
     );

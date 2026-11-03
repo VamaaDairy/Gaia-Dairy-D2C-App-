@@ -87,7 +87,9 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   label: Text(label),
                   selected: _filter == i,
                   showCheckmark: false,
-                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _filter == i ? Colors.white : Brand.ink),
+                  // cream, with a navy ring on the chosen one (no solid blue)
+                  side: BorderSide(color: _filter == i ? Brand.accent : Brand.line, width: _filter == i ? 1.6 : 1),
+                  labelStyle: TextStyle(fontWeight: FontWeight.w700, color: _filter == i ? Brand.accent : Brand.muted),
                   onSelected: (_) => setState(() => _filter = i),
                 ),
               ),
@@ -115,7 +117,8 @@ class _OrderCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           // just the word: no colour, no icon, no badge
-          Text(o.statusLabel, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Brand.ink)),
+          // delivered in green; everything else plain
+          Text(o.statusLabel, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: o.status == 'delivered' ? Brand.veg : Brand.ink)),
           const Spacer(),
           Text(orderDate(o.createdAt), style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
         ]),

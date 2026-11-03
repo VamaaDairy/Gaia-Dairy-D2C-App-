@@ -256,8 +256,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     final tileW = (MediaQuery.sizeOf(context).width - 46) / 2;
 
-    // two cards across, as on the website
-    final cardW = ((MediaQuery.sizeOf(context).width - 32 - 14) / 2).clamp(140.0, 230.0);
+    // a wide card and a peek of the next, so the row reads as one to swipe
+    final rowW = ((MediaQuery.sizeOf(context).width - 32) * 0.86).clamp(260.0, 420.0);
     void open(Product p) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: p)));
 
     return [
@@ -293,20 +293,20 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           child: EmptyState(icon: Icons.search_off_rounded, title: 'Nothing found', message: 'No product matches "${_search.text.trim()}". Try milk, paneer or ghee.'),
         )
       else if (!searching)
-        // each category as a sideways row of the website's cards; See all opens it on the Products tab
+        // each category as a sideways row of wide cards; See all opens it on the Products tab
         for (final g in groups.entries) ...[
           SliverToBoxAdapter(
             child: SectionHeader(g.key, action: 'See all', onAction: () => widget.onOpenCategory(g.key), padding: const EdgeInsets.fromLTRB(16, 26, 4, 12)),
           ),
           SliverToBoxAdapter(
             child: SizedBox(
-              height: SiteProductCard.heightFor(cardW),
+              height: ProductRowCard.height,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: g.value.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 14),
-                itemBuilder: (_, i) => SiteProductCard(product: g.value[i], width: cardW, onOpen: () => open(g.value[i])),
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => ProductRowCard(product: g.value[i], width: rowW, onOpen: () => open(g.value[i])),
               ),
             ),
           ),

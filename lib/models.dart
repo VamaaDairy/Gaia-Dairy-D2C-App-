@@ -136,7 +136,8 @@ class OrderItem {
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
         sku: j['sku'] as String,
         name: j['name'] as String,
-        image: j['image'] as String?,
+        // the website's photo, as everywhere else in the app (experiment)
+        image: sitePhotos(j['name'] as String, '')?.first ?? j['image'] as String?,
         qty: (j['qty'] as num).toInt(),
         unitPrice: _num(j['unitPrice']),
         lineTotal: _num(j['lineTotal']),
