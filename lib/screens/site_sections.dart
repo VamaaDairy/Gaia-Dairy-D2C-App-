@@ -72,14 +72,6 @@ class SiteTitle extends StatelessWidget {
       );
 }
 
-/// The website's hero: the brass lota pouring milk over the whole range, edge to edge.
-class SiteHero extends StatelessWidget {
-  const SiteHero({super.key});
-
-  @override
-  Widget build(BuildContext context) => AspectRatio(aspectRatio: 1200 / 1180, child: Image.asset('assets/site/hero_mobile.png', fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 1200));
-}
-
 /// The navy band with brush-stroke edges and the four trust badges: 32 quality checks, FSSAI, local family
 /// farms, ISO.
 class TrustBand extends StatelessWidget {
