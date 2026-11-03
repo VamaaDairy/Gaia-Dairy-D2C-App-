@@ -284,8 +284,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           ),
         ),
       ],
-      // the office's own banners and the subscriptions calendar stay
-      if (!searching && catalog.banners.isNotEmpty) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: 14), child: BannerCarousel(banners: catalog.banners))),
+      // the subscriptions calendar stays
       if (!searching) const SliverToBoxAdapter(child: QuickCalendar()),
       if (groups.isEmpty)
         SliverFillRemaining(
@@ -352,11 +351,11 @@ class _CategoryCard extends StatelessWidget {
             width: 88,
             padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFFEDECE4) : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: selected ? const [BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 3))] : null,
+              // the chosen category on a solid Gaia-blue tile, as on the Products tab
+              color: selected ? Brand.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(children: [
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(width: 68, height: 64, child: ProductImage(url: image, radius: 10, fit: BoxFit.contain, transparent: true)),
               const SizedBox(height: 6),
               Text(
@@ -364,7 +363,7 @@ class _CategoryCard extends StatelessWidget {
                 maxLines: 1,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w700, color: selected ? Brand.accent : Brand.muted),
+                style: TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w700, color: selected ? Colors.white : Brand.muted),
               ),
             ]),
           ),

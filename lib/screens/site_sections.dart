@@ -173,7 +173,7 @@ class PurityRow extends StatelessWidget {
   }
 }
 
-/// "Why Families Choose Gaia": the website's four line icons with a line each, two by two.
+/// "Why Families Choose Gaia": the website's four line icons with a line each, one to a row.
 class WhyGaia extends StatelessWidget {
   const WhyGaia({super.key, required this.freeAbove});
   final double freeAbove;
@@ -201,15 +201,8 @@ class WhyGaia extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 26),
       child: Column(children: [
         const SiteTitle('Why Families Choose Gaia', padding: EdgeInsets.fromLTRB(4, 26, 4, 18)),
-        for (var r = 0; r < siteWhy.length; r += 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 22),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: item(siteWhy[r])),
-              const SizedBox(width: 14),
-              Expanded(child: r + 1 < siteWhy.length ? item(siteWhy[r + 1]) : const SizedBox.shrink()),
-            ]),
-          ),
+        // one to a row, one after another
+        for (final w in siteWhy) Padding(padding: const EdgeInsets.only(bottom: 30), child: item(w)),
       ]),
     );
   }

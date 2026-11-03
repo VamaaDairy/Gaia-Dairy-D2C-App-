@@ -161,36 +161,23 @@ class _RailItem extends StatelessWidget {
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
         hoverColor: Colors.transparent,
-        child: Stack(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-            child: Column(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: 64,
-                height: 64,
-                padding: const EdgeInsets.all(5),
-                // the website's category style: the plain icon, a soft grey tile on the chosen one
-                decoration: BoxDecoration(color: selected ? const Color(0xFFEDECE4) : Colors.transparent, borderRadius: BorderRadius.circular(14)),
-                child: ProductImage(url: category.image, radius: 10, fit: BoxFit.contain, transparent: true),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                category.name,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, height: 1.15, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Brand.accent : Brand.ink),
-              ),
-            ]),
-          ),
-          // a blue bar on the right edge marks the chosen one
-          if (selected)
-            Positioned(
-              right: 0,
-              top: 14,
-              child: Container(width: 3.5, height: 52, decoration: const BoxDecoration(color: Brand.accent, borderRadius: BorderRadius.horizontal(left: Radius.circular(3)))),
+        // the chosen category on a solid Gaia-blue tile, its name in white
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          margin: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+          decoration: BoxDecoration(color: selected ? Brand.accent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            SizedBox(width: 58, height: 58, child: ProductImage(url: category.image, radius: 10, fit: BoxFit.contain, transparent: true)),
+            const SizedBox(height: 6),
+            Text(
+              category.name,
+              maxLines: 2,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, height: 1.15, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Colors.white : Brand.ink),
             ),
-        ]),
+          ]),
+        ),
       );
 }

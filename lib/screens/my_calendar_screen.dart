@@ -259,16 +259,17 @@ class _QuickCalendarState extends ConsumerState<QuickCalendar> {
                 onTap: () => setState(() => _picked = d),
                 child: Container(
                   width: 50,
-                  decoration: BoxDecoration(
-                    color: on ? Brand.page : Brand.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: on ? Brand.ink : Colors.transparent, width: 1.4),
-                  ),
+                  // the chosen day (today to start with) filled in Gaia blue
+                  decoration: BoxDecoration(color: on ? Brand.accent : Brand.surface, borderRadius: BorderRadius.circular(12)),
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('${d.day}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: sameDay(d, today) ? Brand.accent : Brand.ink)),
-                    Text(weekdayShort[d.weekday - 1].toUpperCase(), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Brand.muted)),
+                    Text('${d.day}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: on ? Colors.white : (sameDay(d, today) ? Brand.accent : Brand.ink))),
+                    Text(weekdayShort[d.weekday - 1].toUpperCase(), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: on ? Colors.white70 : Brand.muted)),
                     const SizedBox(height: 3),
-                    Container(width: 6, height: 6, decoration: BoxDecoration(color: DayColors.of(info?.kind ?? DayKind.none), shape: BoxShape.circle)),
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(color: DayColors.of(info?.kind ?? DayKind.none), shape: BoxShape.circle, border: on ? Border.all(color: Colors.white, width: 1) : null),
+                    ),
                   ]),
                 ),
               );
