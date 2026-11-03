@@ -426,10 +426,10 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     final canBack = _month.isAfter(earliest);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: Brand.page,
+        surfaceTintColor: Colors.transparent,
         titleSpacing: Navigator.of(context).canPop() ? 0 : 20,
         title: const Text('Calendar', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         actions: [

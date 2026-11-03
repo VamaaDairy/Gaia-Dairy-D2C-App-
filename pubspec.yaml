@@ -22,6 +22,7 @@ dependencies:
   flutter_local_notifications: ^22.3.2
   local_auth: ^3.0.2
   easebuzz_flutter: ^0.0.9
+  flutter_svg: ^2.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -41,9 +42,25 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/site/
+    - assets/site/p/
+    - assets/site/cat/
     - assets/fonts/PlusJakartaSans-OFL.txt
   # the app's typeface, shipped inside the app (works offline from the first open); SIL OFL 1.1
   fonts:
+    # the gaiadairy.com typeface (experiment)
+    - family: BalooBhai2
+      fonts:
+        - asset: assets/fonts/site/BalooBhai2-400.ttf
+          weight: 400
+        - asset: assets/fonts/site/BalooBhai2-500.ttf
+          weight: 500
+        - asset: assets/fonts/site/BalooBhai2-600.ttf
+          weight: 600
+        - asset: assets/fonts/site/BalooBhai2-700.ttf
+          weight: 700
+        - asset: assets/fonts/site/BalooBhai2-800.ttf
+          weight: 800
     - family: PlusJakartaSans
       fonts:
         - asset: assets/fonts/PlusJakartaSans-Regular.ttf

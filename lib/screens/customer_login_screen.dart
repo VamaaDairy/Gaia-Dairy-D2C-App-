@@ -339,7 +339,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   /// A very short phone has no room for the logo at all.
   bool get _tiny => MediaQuery.sizeOf(context).height < 620;
 
-  Widget _logo() => _tiny ? const SizedBox.shrink() : Image.asset('assets/images/gaia-logo.jpg', height: _compact ? 40 : 64, alignment: Alignment.centerLeft, fit: BoxFit.contain);
+  Widget _logo() => _tiny ? const SizedBox.shrink() : Image.asset('assets/images/gaia-logo.png', height: _compact ? 40 : 64, alignment: Alignment.centerLeft, fit: BoxFit.contain);
 
   Widget _title(String title, String sub) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: TextStyle(fontSize: _compact ? 22 : 26, fontWeight: FontWeight.w800)),

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'models.dart';
 import 'screens/cart_screen.dart';
@@ -31,15 +32,22 @@ class ProductImage extends StatelessWidget {
         // the logo stays small whatever the box: half a small box, at most 110 px wide
         child: Opacity(
           opacity: 0.35,
-          child: Image.asset('assets/images/gaia-logo.jpg', width: (size == null || !size!.isFinite) ? 110 : (size! * 0.5).clamp(16, 110).toDouble(), fit: BoxFit.contain),
+          child: Image.asset('assets/images/gaia-logo.png', width: (size == null || !size!.isFinite) ? 110 : (size! * 0.5).clamp(16, 110).toDouble(), fit: BoxFit.contain),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
-    final Widget img = url == null || url!.isEmpty
+    final u = url;
+    final Widget img = u == null || u.isEmpty
         ? _placeholder()
-        : LayoutBuilder(builder: (context, box) {
+        : u.startsWith('asset:')
+            // the website's photos and icons, shipped in the app
+            ? (u.endsWith('.svg')
+                ? SvgPicture.asset(u.substring(6), fit: fit == BoxFit.cover ? BoxFit.contain : fit)
+                // a website photo fills its box: its own grey runs into the box's
+                : Image.asset(u.substring(6), fit: BoxFit.cover, cacheWidth: 800, errorBuilder: (_, __, ___) => _placeholder()))
+            : LayoutBuilder(builder: (context, box) {
             // decode at the size it is shown (rounded up to steps of 200 px so the same photo in a
             // tile and a rail shares one decoded copy) instead of the full-resolution original
             final w = (box.maxWidth.isFinite ? box.maxWidth : (size ?? 400)) * MediaQuery.devicePixelRatioOf(context);
@@ -53,7 +61,8 @@ class ProductImage extends StatelessWidget {
               errorWidget: (_, __, ___) => _placeholder(),
             );
           });
-    final sized = SizedBox(width: size, height: size, child: ColoredBox(color: Colors.white, child: img));
+    final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
+    final sized = SizedBox(width: size, height: size, child: ColoredBox(color: photo ? Brand.photo : Colors.white, child: img));
     if (circle) return ClipOval(child: sized);
     final clipped = ClipRRect(borderRadius: BorderRadius.circular(radius), child: sized);
     if (!outlined) return clipped;
@@ -149,9 +158,10 @@ class AddToCartPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(9);
+    // the website's solid navy "Add to Cart"
+    final r = BorderRadius.circular(8);
     return Material(
-      color: Colors.white,
+      color: Brand.accent,
       borderRadius: r,
       child: InkWell(
         onTap: onTap,
@@ -159,14 +169,10 @@ class AddToCartPill extends StatelessWidget {
         child: Container(
           width: width,
           height: 34,
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.center,
           child: const FittedBox(
             fit: BoxFit.scaleDown,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.add_shopping_cart_rounded, size: 15, color: Brand.accent),
-              SizedBox(width: 5),
-              Text('Add to cart', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
-            ]),
+            child: Text('Add to Cart', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
           ),
         ),
       ),
@@ -270,9 +276,11 @@ class ProductTile extends ConsumerWidget {
                   clipBehavior: Clip.none,
                   children: [
                     Positioned.fill(
+                      // the website's photo fills the box (its grey is the box's); others sit on white with room
                       child: Container(
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 18),
+                        decoration: BoxDecoration(color: (p.image ?? '').startsWith('asset:') ? Brand.photo : Colors.white, borderRadius: BorderRadius.circular(14)),
+                        clipBehavior: Clip.antiAlias,
+                        padding: (p.image ?? '').startsWith('asset:') ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 10, 10, 18),
                         child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
                       ),
                     ),
@@ -347,8 +355,8 @@ class ProductRowCard extends StatelessWidget {
               child: Stack(children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
+                    padding: const EdgeInsets.all(8),
+                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain)),
                   ),
                 ),
                 if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),

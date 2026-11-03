@@ -36,7 +36,7 @@ class ProductScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _Gallery(product: p)),
@@ -102,7 +102,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
 
     return Container(
       // white, like the pack shots, with a hairline where the details start
-      decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: Brand.line))),
+      decoration: const BoxDecoration(color: Brand.photo, border: Border(bottom: BorderSide(color: Brand.line))),
       padding: EdgeInsets.only(top: top),
       child: Stack(
         children: [
@@ -114,7 +114,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
                     itemCount: photos.length,
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (_, i) {
-                      final img = Padding(padding: const EdgeInsets.fromLTRB(36, 56, 36, 36), child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain));
+                      final img = Padding(padding: const EdgeInsets.fromLTRB(0, 56, 0, 0), child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain));
                       return i == 0 ? Hero(tag: 'p-${p.sku}', child: img) : img;
                     },
                   ),
@@ -256,7 +256,7 @@ class _SubscribeButton extends StatelessWidget {
             padding: EdgeInsets.zero,
             side: const BorderSide(color: Brand.accent, width: 1.4),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.1),
+            textStyle: const TextStyle(fontFamily: appFont, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.1),
           ),
           icon: const Icon(Icons.event_repeat_rounded, size: 20),
           label: const Text('Subscribe'),

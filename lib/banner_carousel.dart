@@ -167,7 +167,7 @@ class _Card extends StatelessWidget {
             height: 42,
             padding: const EdgeInsets.all(5),
             decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: Image.asset('assets/images/gaia-logo.jpg', fit: BoxFit.contain),
+            child: Image.asset('assets/images/gaia-logo.png', fit: BoxFit.contain),
           ),
           const SizedBox(height: 10),
         ],

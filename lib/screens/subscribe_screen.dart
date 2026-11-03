@@ -191,10 +191,10 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     };
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: Brand.page,
+        surfaceTintColor: Colors.transparent,
         titleSpacing: 0,
         title: const Text('Subscription', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider()),

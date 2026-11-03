@@ -1,3 +1,4 @@
+import 'site_look.dart';
 import 'dart:ui' show Color;
 
 double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -32,18 +33,23 @@ class Product {
   List<String> get gallery => images.isNotEmpty ? images : [if (image != null && image!.isNotEmpty) image!];
   int get offPercent => mrp > price ? ((mrp - price) / mrp * 100).round() : 0;
 
-  factory Product.fromJson(Map<String, dynamic> j) => Product(
-        sku: j['sku'] as String,
-        name: j['name'] as String,
-        category: (j['category'] as String?) ?? '',
-        subCategory: (j['subCategory'] as String?) ?? '',
-        size: j['size'] as String?,
-        description: j['description'] as String?,
-        image: j['image'] as String?,
-        images: [for (final i in (j['images'] as List?) ?? const []) if (i is String && i.isNotEmpty) i],
-        mrp: _num(j['mrp']),
-        price: _num(j['price']),
-      );
+  factory Product.fromJson(Map<String, dynamic> j) {
+    final name = j['name'] as String, category = (j['category'] as String?) ?? '';
+    // the website's photos when the product is on it (experiment), else the catalogue's own
+    final site = sitePhotos(name, category);
+    return Product(
+      sku: j['sku'] as String,
+      name: name,
+      category: category,
+      subCategory: (j['subCategory'] as String?) ?? '',
+      size: j['size'] as String?,
+      description: j['description'] as String?,
+      image: site?.first ?? j['image'] as String?,
+      images: site ?? [for (final i in (j['images'] as List?) ?? const []) if (i is String && i.isNotEmpty) i],
+      mrp: _num(j['mrp']),
+      price: _num(j['price']),
+    );
+  }
 }
 
 class MenuCategory {
@@ -55,7 +61,7 @@ class MenuCategory {
   factory MenuCategory.fromJson(Map<String, dynamic> j) => MenuCategory(
         name: j['name'] as String,
         count: (j['count'] as num).toInt(),
-        image: j['image'] as String?,
+        image: siteCategoryIcon(j['name'] as String) ?? j['image'] as String?,
       );
 }
 

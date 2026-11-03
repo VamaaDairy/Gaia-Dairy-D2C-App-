@@ -170,7 +170,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       ),
                     )
                   : Row(children: [
-                      Image.asset('assets/images/gaia-logo.jpg', height: 42, fit: BoxFit.contain),
+                      Image.asset('assets/images/gaia-logo.png', height: 42, fit: BoxFit.contain),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -277,17 +277,56 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     // a card and a peek of the next, so the row reads as one to swipe
     final rowW = ((MediaQuery.sizeOf(context).width - 32) * 0.86).clamp(260.0, 420.0);
 
+    final freeAbove = catalog.rule.freeAbove;
     return [
+      // the website's navy strip and its hero picture (experiment)
+      if (!searching) ...[
+        SliverToBoxAdapter(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(color: Brand.accent, borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Icon(Icons.local_shipping_outlined, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  freeAbove > 0 ? 'Free Delivery - For Orders Above ${rupees(freeAbove)} Within Raipur' : 'Fresh From Our Farms, At Your Door Every Morning',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.asset('assets/site/hero.png', fit: BoxFit.cover, cacheWidth: 1200)),
+          ),
+        ),
+      ],
       // the banners take the place the search bar used to hold, right under the top bar
       if (!searching && catalog.banners.isNotEmpty)
         SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: 4), child: BannerCarousel(banners: catalog.banners))),
       // subscriptions: the fortnight at a glance
       if (!searching) const SliverToBoxAdapter(child: QuickCalendar()),
       if (!searching && catalog.categories.length > 1) ...[
-        const SliverToBoxAdapter(child: SectionHeader('Shop By Category')),
+        // centred, as on the website
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 26, 16, 12),
+            child: Column(children: [
+              Text('Shop By Category', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Brand.accent, height: 1.1)),
+              SizedBox(height: 2),
+              Text('From Morning Chai To Evening Dessert', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: Brand.muted)),
+            ]),
+          ),
+        ),
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 118,
+            height: 124,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -370,18 +409,20 @@ class _CategoryCard extends StatelessWidget {
         child: SizedBox(
           width: 78,
           child: Column(children: [
+            // the website's category tile: the illustration in a soft rounded square
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: selected ? Brand.accent : Colors.transparent, width: 2)),
+              width: 74,
+              height: 74,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: selected ? Brand.accentTint : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: selected ? Brand.accent : Brand.line),
+              ),
               child: image == null && label == 'All'
-                  ? Container(
-                      width: 68,
-                      height: 68,
-                      decoration: const BoxDecoration(color: Brand.accentTint, shape: BoxShape.circle),
-                      child: const Icon(Icons.grid_view_rounded, color: Brand.accent, size: 28),
-                    )
-                  : ProductImage(url: image, size: 68, circle: true),
+                  ? const Icon(Icons.grid_view_rounded, color: Brand.accent, size: 28)
+                  : ProductImage(url: image, radius: 8, fit: BoxFit.contain),
             ),
             const SizedBox(height: 6),
             Text(

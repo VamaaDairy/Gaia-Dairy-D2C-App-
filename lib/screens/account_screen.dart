@@ -66,10 +66,10 @@ class AccountScreen extends ConsumerWidget {
     Widget gap() => const Padding(padding: EdgeInsets.only(left: 62), child: Divider());
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: Brand.page,
+        surfaceTintColor: Colors.transparent,
         automaticallyImplyLeading: false,
         titleSpacing: 20,
         title: const Text('Account', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
