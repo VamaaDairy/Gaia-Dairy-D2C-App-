@@ -13,8 +13,11 @@ const sitePhone = '8085959595';
 
 /// The navy strip along the very top: free delivery above the shop's amount.
 class AnnouncementBar extends StatelessWidget {
-  const AnnouncementBar({super.key, required this.freeAbove});
+  const AnnouncementBar({super.key, this.freeAbove = 0, this.text});
   final double freeAbove;
+
+  /// Its own words instead of the free-delivery line.
+  final String? text;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -25,7 +28,7 @@ class AnnouncementBar extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            freeAbove > 0 ? 'Free Delivery - For Orders Above ${rupees(freeAbove)} Within Raipur.' : 'Fresh From Our Farms, At Your Door Every Morning.',
+            text ?? (freeAbove > 0 ? 'Free Delivery - For Orders Above ${rupees(freeAbove)} Within Raipur.' : 'Fresh From Our Farms, At Your Door Every Morning.'),
             maxLines: 1,
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 14.5),
           ),
@@ -167,8 +170,11 @@ class PurityRow extends StatelessWidget {
 
 /// "Why Families Choose Gaia": the website's four line icons with a line each, one to a row.
 class WhyGaia extends StatelessWidget {
-  const WhyGaia({super.key, required this.freeAbove});
+  const WhyGaia({super.key, required this.freeAbove, this.withDelivery = true});
   final double freeAbove;
+
+  /// Show the free home delivery point (the D2C app); the trade app leaves it out.
+  final bool withDelivery;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +200,8 @@ class WhyGaia extends StatelessWidget {
       child: Column(children: [
         const SiteTitle('Why Families Choose Gaia', padding: EdgeInsets.fromLTRB(4, 26, 4, 18)),
         // one to a row, one after another
-        for (final w in siteWhy) Padding(padding: const EdgeInsets.only(bottom: 30), child: item(w)),
+        for (final w in siteWhy)
+          if (withDelivery || w.title != 'Free Home Delivery') Padding(padding: const EdgeInsets.only(bottom: 30), child: item(w)),
       ]),
     );
   }
