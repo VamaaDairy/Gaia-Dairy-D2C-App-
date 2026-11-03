@@ -33,6 +33,9 @@ const _gallery = <String, List<String>>{
 String? _handleFor(String name, String category) {
   final t = '$name $category'.toLowerCase();
   bool has(String w) => t.contains(w);
+  // packs the website has no photo of keep their own: buckets, the ghee tin, the rabdi tray, the shrikhand
+  // box of six, lychee dahi, and chaas in a glass (the website only has the pouch)
+  if (has('bucket') || has(' tin') || has('tray') || has('lychee') || (has('shrikhand') && has('box')) || (has('chaas') && has('glass'))) return null;
   if (has('kadhi')) return 'gaia-kadhi-dahi-pouch';
   if (has('mishti')) return 'mishti-doi';
   if (has('shrikhand')) return 'shrikhand';
@@ -54,15 +57,11 @@ String? _handleFor(String name, String category) {
   if (has('uht') || has('premium')) return 'premium-milk';
   if (has('cow')) return 'cow-milk-500ml';
   if (has('milk') || has('doodh')) return 'gaia-doodh-toned-fat-3-0';
-  // anything else still gets a website photo: the nearest kind by category
-  final c = category.toLowerCase();
-  if (c.contains('dessert') || c.contains('sweet')) return 'gaia-milk-peda';
-  if (c.contains('beverage') || c.contains('drink')) return 'gaia-strawberry-lassi';
-  return 'gaia-doodh-toned-fat-3-0';
+  return null;
 }
 
-/// The website's photos for this product (front first), as `asset:` paths. Every product gets the website's
-/// photos: its own when it is on the website, else the nearest kind's.
+/// The website's photos for this product (front first), as `asset:` paths; null (keep the catalogue's own
+/// photo) when the website has no photo of this exact pack.
 List<String>? sitePhotos(String name, String category) {
   final h = _handleFor(name, category);
   return h == null ? null : [for (final p in _gallery[h] ?? const <String>[]) 'asset:$p'];
