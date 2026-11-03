@@ -130,7 +130,7 @@ class _Slide extends ConsumerWidget {
             children: [
               ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: CachedNetworkImage(imageUrl: b.image!, fit: BoxFit.cover, placeholder: (_, __) => ColoredBox(color: b.bgColor.withValues(alpha: 0.15))),
+                child: CachedNetworkImage(imageUrl: b.image!, fit: BoxFit.cover, placeholder: (_, __) => const ColoredBox(color: Brand.surface)),
               ),
               CachedNetworkImage(
                 imageUrl: b.image!,
@@ -160,7 +160,9 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = banner;
     final p = product;
-    final hsl = HSLColor.fromColor(b.bgColor);
+    // experiment: every designed banner in Gaia navy, whatever colour was picked on the dashboard
+    const bg = Brand.accent;
+    final hsl = HSLColor.fromColor(bg);
     final deep = hsl.withLightness((hsl.lightness - 0.15).clamp(0.0, 1.0)).withSaturation((hsl.saturation - 0.15).clamp(0.0, 1.0)).toColor();
 
     final text = Column(
@@ -195,7 +197,7 @@ class _Card extends StatelessWidget {
     );
 
     return ColoredBox(
-      color: b.bgColor,
+      color: bg,
       child: LayoutBuilder(builder: (_, box) {
         final w = box.maxWidth, h = box.maxHeight;
         return Stack(
