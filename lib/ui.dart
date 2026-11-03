@@ -95,7 +95,8 @@ class SectionHeader extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontSize: 18.5, fontWeight: FontWeight.w800, letterSpacing: -0.2)),
+              // the website's Kamal display face
+              Text(title, style: const TextStyle(fontFamily: displayFont, fontSize: 24, color: Brand.accent, height: 1.1)),
               if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, style: const TextStyle(color: Brand.muted, fontSize: 13))),
             ]),
           ),
@@ -128,7 +129,7 @@ class StatusChip extends StatelessWidget {
 
 /// A white card with the app's border and radius; tappable when [onTap] is given.
 class AppCard extends StatelessWidget {
-  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color = Colors.white, this.border = true});
+  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.color = Brand.card, this.border = false});
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
@@ -152,7 +153,7 @@ class StickyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Color(0x12111827), blurRadius: 16, offset: Offset(0, -4))]),
+        decoration: const BoxDecoration(color: Brand.page, boxShadow: [BoxShadow(color: Color(0x12111827), blurRadius: 16, offset: Offset(0, -4))]),
         child: child,
       );
 }

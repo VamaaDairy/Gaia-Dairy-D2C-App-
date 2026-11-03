@@ -3,21 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// One place for the look. To re-colour the whole app, change [accent].
+/// Experiment: the gaiadairy.com look - Gaia navy on a warm cream page, white cards, rounded Baloo Bhai 2 type.
 class Brand {
-  static const Color accent = Color(0xFF4A86E0); // the milk-pack blue (same as Subscribe): primary actions, links, selection
-  static const Color accentDark = Color(0xFF3569BD);
-  static const Color accentTint = Color(0xFFEAF2FE);
-  static const Color sky = accent; // kept for the banners and "upcoming"
+  static const Color accent = Color(0xFF2F3992); // Gaia navy, as on gaiadairy.com: buttons, links, headings
+  static const Color accentDark = Color(0xFF232B73);
+  static const Color accentTint = Color(0xFFE3E6F4);
+  static const Color sky = Color(0xFFC1DCFE); // the website's light blue (Bestseller tags)
   static const Color gaiaGreen = Color(0xFF34A853);
   static const Color veg = Color(0xFF1E8E3E); // success / delivered / savings
   static const Color danger = Color(0xFFD93025); // errors and cancelled orders
   static const Color warn = Color(0xFFB45309);
-  static const Color ink = Color(0xFF111827);
-  static const Color muted = Color(0xFF6B7280);
-  static const Color faint = Color(0xFF9CA3AF);
-  static const Color line = Color(0xFFE9ECF2);
-  static const Color surface = Color(0xFFF5F7FB); // soft panels on the white page
-  static const Color page = Colors.white;
+  static const Color ink = Color(0xFF2F3992); // text is navy on the website
+  static const Color muted = Color(0xFF6A70A8);
+  static const Color faint = Color(0xFFA2A6CC);
+  static const Color line = Color(0xFFE6E2CC);
+  static const Color surface = Color(0xFFEFECD9); // a shade darker than the page, for soft panels
+  static const Color page = Color(0xFFF7F5E8); // the website's cream
+  static const Color title = Color(0xFF2C3C4D); // product names, as on the website
+  static const Color lavender = Color(0xFFD5D7E9); // the website's cards and bars
+  static const Color card = Color(0xFFE6E7F2); // a lighter lavender for the app's own cards (orders, account)
+  static const Color photo = Color(0xFFE9E9E9); // the light grey the website's product photos are shot on
 
   /// Corner radius used everywhere: cards, buttons, inputs, sheets.
   static const double radius = 16;
@@ -26,12 +31,15 @@ class Brand {
   static const List<BoxShadow> lift = [BoxShadow(color: Color(0x14111827), blurRadius: 18, offset: Offset(0, 6))];
 }
 
-/// The app's one typeface (bundled in assets/fonts).
-const appFont = 'PlusJakartaSans';
+/// The app's one typeface (bundled in assets/fonts): Baloo Bhai 2, as on gaiadairy.com.
+const appFont = 'BalooBhai2';
+
+/// The website's display face for section and page titles (it has no ₹ sign: never for prices).
+const displayFont = 'Kamal';
 TextTheme _text(TextTheme base) => base.apply(fontFamily: appFont, bodyColor: Brand.ink, displayColor: Brand.ink);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, surface: Colors.white, error: Brand.danger, brightness: Brightness.light);
+  final scheme = ColorScheme.fromSeed(seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, surface: Brand.page, error: Brand.danger, brightness: Brightness.light);
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: appFont);
   final text = _text(base.textTheme);
   final r = BorderRadius.circular(Brand.radius);
@@ -48,7 +56,7 @@ ThemeData buildTheme() {
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
     }),
     appBarTheme: AppBarTheme(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       foregroundColor: Brand.ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
@@ -86,7 +94,7 @@ ThemeData buildTheme() {
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: Brand.ink)),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: Brand.page,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       labelStyle: text.bodyLarge!.copyWith(color: Brand.muted),
       floatingLabelStyle: text.bodyLarge!.copyWith(color: Brand.accent, fontWeight: FontWeight.w600),
@@ -98,17 +106,17 @@ ThemeData buildTheme() {
       errorBorder: OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: Brand.danger, width: 1.2)),
       focusedErrorBorder: OutlineInputBorder(borderRadius: r, borderSide: const BorderSide(color: Brand.danger, width: 1.6)),
     ),
-    cardTheme: CardThemeData(color: Colors.white, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: r, side: const BorderSide(color: Brand.line))),
+    cardTheme: CardThemeData(color: Brand.card, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: r, side: const BorderSide(color: Brand.line))),
     dividerTheme: const DividerThemeData(color: Brand.line, thickness: 1, space: 1),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       dragHandleColor: Color(0xFFD5D9E2),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       titleTextStyle: text.titleLarge!.copyWith(fontWeight: FontWeight.w800),
@@ -121,7 +129,7 @@ ThemeData buildTheme() {
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       height: 68,
@@ -136,9 +144,9 @@ ThemeData buildTheme() {
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? Brand.accent : Brand.muted)),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: Brand.surface,
-      selectedColor: Brand.accent,
-      side: BorderSide.none,
+      backgroundColor: Brand.page,
+      selectedColor: Brand.page,
+      side: const BorderSide(color: Brand.line),
       shape: const StadiumBorder(),
       labelStyle: text.labelLarge!.copyWith(fontWeight: FontWeight.w600),
     ),

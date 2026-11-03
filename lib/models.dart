@@ -1,3 +1,4 @@
+import 'site_look.dart';
 import 'dart:ui' show Color;
 
 double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -32,18 +33,23 @@ class Product {
   List<String> get gallery => images.isNotEmpty ? images : [if (image != null && image!.isNotEmpty) image!];
   int get offPercent => mrp > price ? ((mrp - price) / mrp * 100).round() : 0;
 
-  factory Product.fromJson(Map<String, dynamic> j) => Product(
-        sku: j['sku'] as String,
-        name: j['name'] as String,
-        category: (j['category'] as String?) ?? '',
-        subCategory: (j['subCategory'] as String?) ?? '',
-        size: j['size'] as String?,
-        description: j['description'] as String?,
-        image: j['image'] as String?,
-        images: [for (final i in (j['images'] as List?) ?? const []) if (i is String && i.isNotEmpty) i],
-        mrp: _num(j['mrp']),
-        price: _num(j['price']),
-      );
+  factory Product.fromJson(Map<String, dynamic> j) {
+    final name = j['name'] as String, category = (j['category'] as String?) ?? '';
+    // the website's photos when the product is on it (experiment), else the catalogue's own
+    final site = sitePhotos(name, category);
+    return Product(
+      sku: j['sku'] as String,
+      name: name,
+      category: category,
+      subCategory: (j['subCategory'] as String?) ?? '',
+      size: j['size'] as String?,
+      description: j['description'] as String?,
+      image: site?.first ?? j['image'] as String?,
+      images: site ?? [for (final i in (j['images'] as List?) ?? const []) if (i is String && i.isNotEmpty) i],
+      mrp: _num(j['mrp']),
+      price: _num(j['price']),
+    );
+  }
 }
 
 class MenuCategory {
@@ -55,7 +61,7 @@ class MenuCategory {
   factory MenuCategory.fromJson(Map<String, dynamic> j) => MenuCategory(
         name: j['name'] as String,
         count: (j['count'] as num).toInt(),
-        image: j['image'] as String?,
+        image: siteCategoryIcon(j['name'] as String) ?? j['image'] as String?,
       );
 }
 
@@ -130,7 +136,8 @@ class OrderItem {
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
         sku: j['sku'] as String,
         name: j['name'] as String,
-        image: j['image'] as String?,
+        // the website's photo, as everywhere else in the app (experiment)
+        image: sitePhotos(j['name'] as String, '')?.first ?? j['image'] as String?,
         qty: (j['qty'] as num).toInt(),
         unitPrice: _num(j['unitPrice']),
         lineTotal: _num(j['lineTotal']),
@@ -393,11 +400,11 @@ class ShopBanner {
 /// Shown until the server has banners to give (e.g. an older backend without /banners).
 /// Keep in step with the seed in db/049_shop_banner.sql.
 const defaultBanners = [
-  ShopBanner(id: -1, title: 'Farm-fresh goodness at your doorstep', subtitle: 'Antibiotic free. Untouched by hand.', bgColor: Color(0xFF7EAEF5)),
-  ShopBanner(id: -2, title: 'Quality products curated for your healthy routine', subtitle: 'Gaia Toned Milk, packed fresh every morning', cta: 'Order milk', sku: '1003', bgColor: Color(0xFF4A86E0)),
-  ShopBanner(id: -3, title: 'Pure Desi Ghee, slow-cooked the traditional way', cta: 'Shop ghee', sku: '1031', bgColor: Color(0xFF7EAEF5)),
-  ShopBanner(id: -4, title: 'Soft, fresh paneer, rich in protein', cta: 'Add paneer', sku: '1005', bgColor: Color(0xFF4A86E0)),
-  ShopBanner(id: -5, title: 'Pin your exact doorstep for perfectly timed delivery', subtitle: 'Drop a pin on the map at checkout', bgColor: Color(0xFF7EAEF5)),
+  ShopBanner(id: -1, title: 'Farm-fresh goodness at your doorstep', subtitle: 'Antibiotic free. Untouched by hand.', bgColor: Color(0xFF2F3992)),
+  ShopBanner(id: -2, title: 'Quality products curated for your healthy routine', subtitle: 'Gaia Toned Milk, packed fresh every morning', cta: 'Order milk', sku: '1003', bgColor: Color(0xFF3A44A0)),
+  ShopBanner(id: -3, title: 'Pure Desi Ghee, slow-cooked the traditional way', cta: 'Shop ghee', sku: '1031', bgColor: Color(0xFF2F3992)),
+  ShopBanner(id: -4, title: 'Soft, fresh paneer, rich in protein', cta: 'Add paneer', sku: '1005', bgColor: Color(0xFF3A44A0)),
+  ShopBanner(id: -5, title: 'Pin your exact doorstep for perfectly timed delivery', subtitle: 'Drop a pin on the map at checkout', bgColor: Color(0xFF2F3992)),
 ];
 
 // ---- subscriptions ----

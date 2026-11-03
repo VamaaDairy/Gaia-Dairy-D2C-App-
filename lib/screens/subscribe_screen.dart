@@ -191,10 +191,10 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     };
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: Brand.page,
+        surfaceTintColor: Colors.transparent,
         titleSpacing: 0,
         title: const Text('Subscription', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider()),
@@ -343,7 +343,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
                         alignment: Alignment.center,
                         // a delivery day is boxed in green, a day taken out is struck through
                         decoration: BoxDecoration(
-                          color: on ? Colors.white : null,
+                          color: on ? Brand.page : null,
                           border: on ? Border.all(color: Brand.veg, width: 1.6) : null,
                           borderRadius: BorderRadius.circular(9),
                         ),

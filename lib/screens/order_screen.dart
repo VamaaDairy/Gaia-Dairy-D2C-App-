@@ -190,7 +190,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           children: [
             if (showMap)
               GaiaMap(
-                height: 340,
+                // a big map: more than half the screen
+                height: (MediaQuery.sizeOf(context).height * 0.56).clamp(340.0, 600.0),
                 radius: 0,
                 route: _route?.points ?? const [],
                 markers: [
@@ -202,7 +203,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.4, color: cancelled ? Brand.danger : Brand.ink)),
+                Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.4, color: cancelled ? Brand.danger : (o.status == 'delivered' ? Brand.veg : Brand.ink))),
                 const SizedBox(height: 4),
                 Text(sub, style: const TextStyle(fontSize: 14.5, color: Brand.muted, fontWeight: FontWeight.w500)),
                 if (awaiting) ...[

@@ -57,7 +57,7 @@ class PinPad extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(height < 56 ? 4 : 5),
         child: Material(
-          color: onTap == null ? Colors.transparent : Colors.white,
+          color: onTap == null ? Colors.transparent : Brand.page,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
             side: onTap == null ? BorderSide.none : const BorderSide(color: Brand.line),

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'models.dart';
 import 'screens/cart_screen.dart';
@@ -11,7 +12,10 @@ import 'theme.dart';
 
 /// A product photo, or a soft placeholder when there isn't one (or it can't load).
 class ProductImage extends StatelessWidget {
-  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false});
+  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false});
+
+  /// No backdrop at all (the website's category icons sit straight on the page).
+  final bool transparent;
 
   final String? url;
   final double? size;
@@ -25,21 +29,28 @@ class ProductImage extends StatelessWidget {
   Widget _placeholder() => Container(
         // white, like the pack shots themselves
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: Brand.page,
         ),
         alignment: Alignment.center,
         // the logo stays small whatever the box: half a small box, at most 110 px wide
         child: Opacity(
           opacity: 0.35,
-          child: Image.asset('assets/images/gaia-logo.jpg', width: (size == null || !size!.isFinite) ? 110 : (size! * 0.5).clamp(16, 110).toDouble(), fit: BoxFit.contain),
+          child: Image.asset('assets/images/gaia-logo.png', width: (size == null || !size!.isFinite) ? 110 : (size! * 0.5).clamp(16, 110).toDouble(), fit: BoxFit.contain),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
-    final Widget img = url == null || url!.isEmpty
+    final u = url;
+    final Widget img = u == null || u.isEmpty
         ? _placeholder()
-        : LayoutBuilder(builder: (context, box) {
+        : u.startsWith('asset:')
+            // the website's photos and icons, shipped in the app
+            ? (u.endsWith('.svg')
+                ? SvgPicture.asset(u.substring(6), fit: fit == BoxFit.cover ? BoxFit.contain : fit)
+                // a website photo fills its box: its own grey runs into the box's
+                : Image.asset(u.substring(6), fit: BoxFit.cover, cacheWidth: 800, errorBuilder: (_, __, ___) => _placeholder()))
+            : LayoutBuilder(builder: (context, box) {
             // decode at the size it is shown (rounded up to steps of 200 px so the same photo in a
             // tile and a rail shares one decoded copy) instead of the full-resolution original
             final w = (box.maxWidth.isFinite ? box.maxWidth : (size ?? 400)) * MediaQuery.devicePixelRatioOf(context);
@@ -49,11 +60,12 @@ class ProductImage extends StatelessWidget {
               fit: fit,
               memCacheWidth: px,
               fadeInDuration: const Duration(milliseconds: 150),
-              placeholder: (_, __) => Container(color: Colors.white),
+              placeholder: (_, __) => Container(color: Brand.page),
               errorWidget: (_, __, ___) => _placeholder(),
             );
           });
-    final sized = SizedBox(width: size, height: size, child: ColoredBox(color: Colors.white, child: img));
+    final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
+    final sized = SizedBox(width: size, height: size, child: transparent ? img : ColoredBox(color: photo ? Brand.photo : Brand.page, child: img));
     if (circle) return ClipOval(child: sized);
     final clipped = ClipRRect(borderRadius: BorderRadius.circular(radius), child: sized);
     if (!outlined) return clipped;
@@ -80,7 +92,7 @@ class AddButton extends ConsumerWidget {
     final qty = ref.watch(cartProvider.select((c) => c.qtyOf(product.sku)));
     final cart = ref.read(cartProvider.notifier);
     final w = width ?? (large ? 160.0 : (qty == 0 ? 112.0 : 84.0));
-    final h = large ? 50.0 : 34.0;
+    final h = large ? 50.0 : 40.0;
     final r = BorderRadius.circular(large ? 14 : 9);
 
     if (qty == 0) {
@@ -149,25 +161,23 @@ class AddToCartPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(9);
-    return Material(
-      color: Colors.white,
+    // a text link, the same as Subscribe: icon and navy words, no box
+    final r = BorderRadius.circular(8);
+    return InkWell(
+      onTap: onTap,
       borderRadius: r,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: r,
-        child: Container(
-          width: width,
-          height: 34,
-          alignment: Alignment.centerLeft,
-          child: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.add_shopping_cart_rounded, size: 15, color: Brand.accent),
-              SizedBox(width: 5),
-              Text('Add to cart', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
-            ]),
-          ),
+      child: Container(
+        width: width,
+        height: 40,
+        alignment: Alignment.centerLeft,
+        child: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add_shopping_cart_rounded, size: 15, color: Brand.accent),
+            SizedBox(width: 5),
+            Text('Add to Cart', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
+            Icon(Icons.chevron_right_rounded, size: 16, color: Brand.accent),
+          ]),
         ),
       ),
     );
@@ -231,9 +241,11 @@ class OffBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: const BoxDecoration(color: Brand.gaiaGreen, borderRadius: BorderRadius.only(topLeft: Radius.circular(10), bottomRight: Radius.circular(10))),
-        child: Text('$percent% OFF', style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.2)),
+        // the website's light-blue tag
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+        child: Text('$percent% Off', style: const TextStyle(color: Brand.accent, fontSize: 13, fontWeight: FontWeight.w500)),
       );
 }
 
@@ -254,7 +266,7 @@ class ProductTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = product;
     return Material(
-      color: Colors.white,
+      color: Brand.page,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Brand.line)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -270,9 +282,11 @@ class ProductTile extends ConsumerWidget {
                   clipBehavior: Clip.none,
                   children: [
                     Positioned.fill(
+                      // the website's photo fills the box (its grey is the box's); others sit on white with room
                       child: Container(
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 18),
+                        decoration: BoxDecoration(color: (p.image ?? '').startsWith('asset:') ? Brand.photo : Brand.page, borderRadius: BorderRadius.circular(14)),
+                        clipBehavior: Clip.antiAlias,
+                        padding: (p.image ?? '').startsWith('asset:') ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 10, 10, 18),
                         child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
                       ),
                     ),
@@ -319,6 +333,62 @@ class ProductTile extends ConsumerWidget {
   }
 }
 
+/// The website's product card: the photo on its grey rounded tile (an offer tag on its corner), then on the
+/// page itself - no card around it - the name, size, price, Subscribe, and a full-width navy Add to Cart.
+class SiteProductCard extends StatelessWidget {
+  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width});
+  final Product product;
+  final VoidCallback onOpen;
+  final double width;
+
+  /// Its height at [width]: the square photo plus room for two lines of name, size, price, Subscribe and the button.
+  static double heightFor(double width) => width + 172;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    return SizedBox(
+      width: width,
+      child: GestureDetector(
+        onTap: onOpen,
+        behavior: HitTestBehavior.opaque,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AspectRatio(
+            aspectRatio: 1,
+            child: Stack(children: [
+              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain))),
+              if (p.offPercent > 0)
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+                    child: Text('${p.offPercent}% Off', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Brand.accent)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3, color: Brand.title)),
+          ),
+          SizedBox(
+            height: 18,
+            child: Text(p.size ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w500)),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(height: 24, child: PriceTag(product: p, size: 16)),
+          SizedBox(height: 28, child: Align(alignment: Alignment.centerLeft, child: SubscribeLink(product: p))),
+          const SizedBox(height: 6),
+          AddButton(product: p, width: width),
+        ]),
+      ),
+    );
+  }
+}
+
 /// A wide product card for the home page's sideways rows: photo on the left; name, size, price,
 /// Subscribe and Add to cart on the right.
 class ProductRowCard extends StatelessWidget {
@@ -336,7 +406,7 @@ class ProductRowCard extends StatelessWidget {
       width: width,
       height: height,
       child: Material(
-        color: Colors.white,
+        color: Brand.page,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Brand.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -347,8 +417,8 @@ class ProductRowCard extends StatelessWidget {
               child: Stack(children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
+                    padding: const EdgeInsets.all(8),
+                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain)),
                   ),
                 ),
                 if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),

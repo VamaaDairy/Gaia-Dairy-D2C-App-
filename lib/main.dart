@@ -44,7 +44,7 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const ColoredBox(
-      color: Colors.white,
+      color: Brand.page,
       child: Image(image: AssetImage('assets/images/splash.jpg'), fit: BoxFit.cover),
     );
   }

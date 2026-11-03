@@ -17,6 +17,7 @@ import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
 import 'product_screen.dart';
 import 'products_screen.dart';
+import 'site_sections.dart';
 
 /// The app's frame: Home, Products, Calendar, Orders and Account, with the cart bar floating above the tabs
 /// on Home and Products.
@@ -134,16 +135,10 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     super.dispose();
   }
 
-  String get _greeting {
-    final h = DateTime.now().hour;
-    return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
-  }
-
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider);
     final count = ref.watch(cartProvider.select((c) => c.count));
-    final name = ref.watch(accountProvider.select((a) => a.signedIn ? a.customer.name.split(' ').first : ''));
 
     return SafeArea(
       bottom: false,
@@ -153,11 +148,22 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            // the website's navy strip
+            SliverToBoxAdapter(child: AnnouncementBar(freeAbove: catalog.rule.freeAbove)),
             SliverAppBar(
               floating: true,
               snap: true,
-              toolbarHeight: 72,
-              titleSpacing: 16,
+              toolbarHeight: 76,
+              titleSpacing: 12,
+              centerTitle: true,
+              automaticallyImplyLeading: false,
+              leadingWidth: _searchOpen ? 0 : 64,
+              leading: _searchOpen
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: IconButton(tooltip: 'Search', onPressed: () => setState(() => _searchOpen = true), icon: const Icon(Icons.search_rounded, size: 28, color: Brand.accent)),
+                    ),
               title: _searchOpen
                   ? TextField(
                       controller: _search,
@@ -169,44 +175,19 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                         suffixIcon: IconButton(icon: const Icon(Icons.close_rounded), tooltip: 'Close search', onPressed: _closeSearch),
                       ),
                     )
-                  : Row(children: [
-                      Image.asset('assets/images/gaia-logo.jpg', height: 42, fit: BoxFit.contain),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(name.isEmpty ? _greeting : '$_greeting, $name', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                          Text('Fresh dairy, delivered every morning', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w500)),
-                        ]),
-                      ),
-                    ]),
+                  : Image.asset('assets/images/gaia-logo.png', height: 56, fit: BoxFit.contain),
               actions: [
-                if (!_searchOpen)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Material(
-                      color: Brand.surface,
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        tooltip: 'Search',
-                        onPressed: () => setState(() => _searchOpen = true),
-                        icon: const Icon(Icons.search_rounded, size: 24),
-                      ),
-                    ),
-                  ),
+                if (!_searchOpen) const CallButton(),
                 Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Material(
-                    color: Brand.surface,
-                    shape: const CircleBorder(),
-                    child: IconButton(
-                      tooltip: 'Cart',
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CartScreen())),
-                      icon: Badge(
-                        isLabelVisible: count > 0,
-                        label: Text('$count'),
-                        backgroundColor: Brand.gaiaGreen,
-                        child: const Icon(Icons.shopping_bag_outlined, size: 24),
-                      ),
+                  padding: const EdgeInsets.only(right: 10),
+                  child: IconButton(
+                    tooltip: 'Cart',
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CartScreen())),
+                    icon: Badge(
+                      isLabelVisible: count > 0,
+                      label: Text('$count'),
+                      backgroundColor: Brand.gaiaGreen,
+                      child: const Icon(Icons.shopping_bag_outlined, size: 28, color: Brand.accent),
                     ),
                   ),
                 ),
@@ -274,43 +255,47 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       groups.putIfAbsent(p.category, () => []).add(p);
     }
     final tileW = (MediaQuery.sizeOf(context).width - 46) / 2;
-    // a card and a peek of the next, so the row reads as one to swipe
+
+    // a wide card and a peek of the next, so the row reads as one to swipe
     final rowW = ((MediaQuery.sizeOf(context).width - 32) * 0.86).clamp(260.0, 420.0);
+    void open(Product p) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: p)));
 
     return [
-      // the banners take the place the search bar used to hold, right under the top bar
-      if (!searching && catalog.banners.isNotEmpty)
-        SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: 4), child: BannerCarousel(banners: catalog.banners))),
-      // subscriptions: the fortnight at a glance
-      if (!searching) const SliverToBoxAdapter(child: QuickCalendar()),
+      // the marketing banners, moving, edge to edge along the top, then the website's navy trust band
+      if (!searching) ...[
+        if (catalog.banners.isNotEmpty) SliverToBoxAdapter(child: BannerCarousel(banners: catalog.banners, fullBleed: true)),
+        SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: catalog.banners.isEmpty ? 0 : 18), child: const TrustBand())),
+      ],
       if (!searching && catalog.categories.length > 1) ...[
-        const SliverToBoxAdapter(child: SectionHeader('Shop By Category')),
+        const SliverToBoxAdapter(child: SiteTitle('Shop By Category', subtitle: 'From Morning Chai To Evening Dessert')),
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 118,
+            height: 124,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: catalog.categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
               itemBuilder: (_, i) {
                 final c = catalog.categories[i];
-                return _CategoryCard(label: c.name, image: c.image, selected: false, onTap: () => widget.onOpenCategory(c.name));
+                return _CategoryCard(label: c.name, image: c.image, selected: i == 0, onTap: () => widget.onOpenCategory(c.name));
               },
             ),
           ),
         ),
       ],
+      // the subscriptions calendar stays
+      if (!searching) const SliverToBoxAdapter(child: QuickCalendar()),
       if (groups.isEmpty)
         SliverFillRemaining(
           hasScrollBody: false,
           child: EmptyState(icon: Icons.search_off_rounded, title: 'Nothing found', message: 'No product matches "${_search.text.trim()}". Try milk, paneer or ghee.'),
         )
       else if (!searching)
-        // each category as a sideways row; See all opens it on the Products tab
+        // each category as a sideways row of wide cards; See all opens it on the Products tab
         for (final g in groups.entries) ...[
           SliverToBoxAdapter(
-            child: SectionHeader(g.key, action: 'See all', onAction: () => widget.onOpenCategory(g.key), padding: const EdgeInsets.fromLTRB(16, 26, 4, 10)),
+            child: SectionHeader(g.key, action: 'See all', onAction: () => widget.onOpenCategory(g.key), padding: const EdgeInsets.fromLTRB(16, 26, 4, 12)),
           ),
           SliverToBoxAdapter(
             child: SizedBox(
@@ -320,11 +305,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: g.value.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (_, i) => ProductRowCard(
-                  product: g.value[i],
-                  width: rowW,
-                  onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: g.value[i]))),
-                ),
+                itemBuilder: (_, i) => ProductRowCard(product: g.value[i], width: rowW, onOpen: () => open(g.value[i])),
               ),
             ),
           ),
@@ -336,21 +317,18 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 20,
-                crossAxisSpacing: 14,
-                // square photo (ADD on its corner) + fixed room for size, 2 lines of name, the price and Subscribe
-                mainAxisExtent: ProductTile.heightFor(tileW),
-              ),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 22, crossAxisSpacing: 14, mainAxisExtent: SiteProductCard.heightFor(tileW)),
               itemCount: g.value.length,
-              itemBuilder: (_, i) => ProductTile(
-                product: g.value[i],
-                onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: g.value[i]))),
-              ),
+              itemBuilder: (_, i) => SiteProductCard(product: g.value[i], width: tileW, onOpen: () => open(g.value[i])),
             ),
           ),
         ],
+      // the website's closing sections
+      if (!searching) ...[
+        SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.only(top: 22), child: Image.asset('assets/site/deco/village.png', fit: BoxFit.fitWidth, cacheWidth: 1200))),
+        SliverToBoxAdapter(child: PurityRow(products: catalog.products, onOpen: open)),
+        SliverToBoxAdapter(child: WhyGaia(freeAbove: catalog.rule.freeAbove)),
+      ],
       const SliverToBoxAdapter(child: SizedBox(height: 28)),
     ];
   }
@@ -367,31 +345,28 @@ class _CategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
-        child: SizedBox(
-          width: 78,
-          child: Column(children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: selected ? Brand.accent : Colors.transparent, width: 2)),
-              child: image == null && label == 'All'
-                  ? Container(
-                      width: 68,
-                      height: 68,
-                      decoration: const BoxDecoration(color: Brand.accentTint, shape: BoxShape.circle),
-                      child: const Icon(Icons.grid_view_rounded, color: Brand.accent, size: 28),
-                    )
-                  : ProductImage(url: image, size: 68, circle: true),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Container(
+            width: 88,
+            padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+            decoration: BoxDecoration(
+              // the chosen category on a solid Gaia-blue tile, as on the Products tab
+              color: selected ? Brand.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
             ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, height: 1.15, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, color: selected ? Brand.accent : Brand.ink),
-            ),
-          ]),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(width: 68, height: 64, child: ProductImage(url: image, radius: 10, fit: BoxFit.contain, transparent: true)),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w700, color: selected ? Colors.white : Brand.muted),
+              ),
+            ]),
+          ),
         ),
       );
 }

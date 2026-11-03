@@ -36,7 +36,7 @@ class ProductScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.page,
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _Gallery(product: p)),
@@ -54,7 +54,7 @@ class ProductScreen extends ConsumerWidget {
           Container(
             padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.paddingOf(context).bottom),
             decoration: const BoxDecoration(
-              color: Colors.white,
+              color: Brand.page,
               boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
             ),
             child: Row(
@@ -89,7 +89,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
     final count = ref.watch(cartProvider.select((c) => c.count));
     final top = MediaQuery.paddingOf(context).top;
     Widget round(IconData icon, String tip, VoidCallback onTap, {int badge = 0}) => Material(
-          color: Colors.white,
+          color: Brand.page,
           shape: const CircleBorder(),
           elevation: 2,
           shadowColor: Colors.black26,
@@ -102,7 +102,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
 
     return Container(
       // white, like the pack shots, with a hairline where the details start
-      decoration: const BoxDecoration(color: Colors.white, border: Border(bottom: BorderSide(color: Brand.line))),
+      decoration: const BoxDecoration(color: Brand.photo, border: Border(bottom: BorderSide(color: Brand.line))),
       padding: EdgeInsets.only(top: top),
       child: Stack(
         children: [
@@ -114,7 +114,7 @@ class _GalleryState extends ConsumerState<_Gallery> {
                     itemCount: photos.length,
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (_, i) {
-                      final img = Padding(padding: const EdgeInsets.fromLTRB(36, 56, 36, 36), child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain));
+                      final img = Padding(padding: const EdgeInsets.fromLTRB(0, 56, 0, 0), child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain));
                       return i == 0 ? Hero(tag: 'p-${p.sku}', child: img) : img;
                     },
                   ),
@@ -180,7 +180,8 @@ class _Header extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(p.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, height: 1.25, color: Brand.ink)),
+          // the website's Kamal title
+          Text(p.name, style: const TextStyle(fontFamily: displayFont, fontSize: 30, height: 1.15, color: Brand.accent)),
           if (p.size != null && p.size!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(p.size!, style: const TextStyle(fontSize: 14, color: Brand.muted, fontWeight: FontWeight.w600)),
@@ -194,8 +195,8 @@ class _Header extends StatelessWidget {
                 const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: Brand.veg.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(6)),
-                  child: Text('${p.offPercent}% OFF', style: const TextStyle(color: Brand.veg, fontSize: 12, fontWeight: FontWeight.w800)),
+                  decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+                  child: Text('${p.offPercent}% Off', style: const TextStyle(color: Brand.accent, fontSize: 14, fontWeight: FontWeight.w500)),
                 ),
               ],
             ],
@@ -256,7 +257,7 @@ class _SubscribeButton extends StatelessWidget {
             padding: EdgeInsets.zero,
             side: const BorderSide(color: Brand.accent, width: 1.4),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.1),
+            textStyle: const TextStyle(fontFamily: appFont, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.1),
           ),
           icon: const Icon(Icons.event_repeat_rounded, size: 20),
           label: const Text('Subscribe'),
@@ -280,16 +281,16 @@ class _Rail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(title, style: const TextStyle(fontFamily: displayFont, fontSize: 23, color: Brand.accent))),
           const SizedBox(height: 12),
           SizedBox(
-            height: ProductTile.heightFor(_w, addBelow: true),
+            height: SiteProductCard.heightFor(_w),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: products.length,
               separatorBuilder: (_, __) => const SizedBox(width: 14),
-              itemBuilder: (_, i) => SizedBox(width: _w, child: ProductTile(product: products[i], addBelow: true, onOpen: () => onOpen(products[i]))),
+              itemBuilder: (_, i) => SiteProductCard(product: products[i], width: _w, onOpen: () => onOpen(products[i])),
             ),
           ),
         ],
