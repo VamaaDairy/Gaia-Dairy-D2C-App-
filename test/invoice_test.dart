@@ -71,15 +71,43 @@ void main() {
     expect(orders.single.billDay, DateTime(2026, 10));
   });
 
-  test('builds a PDF, over several pages when the list is long', () async {
+  test('one order: its own invoice and number, and the amount in words', () {
+    final inv = Invoice.forOrder(_o('GS-000042', '2026-10-01', 'delivered', 'paid', fee: 10));
+    expect(inv.isSingle, true);
+    expect(inv.number, 'INV-GS-000042');
+    expect(inv.customer.name, 'Asha');
+    expect(amountInWords(inv.total), 'Rupees Seventy Only');
+    expect(amountInWords(125430.5), 'Rupees One Lakh Twenty Five Thousand Four Hundred Thirty and Fifty Paise Only');
+    expect(amountInWords(0), 'Rupees Zero Only');
+  });
+
+  test('builds the PDF: one order, and a long date range', () async {
+    final assets = await InvoiceAssets.load();
+    final one = await buildInvoicePdf(Invoice.forOrder(Order.fromJson({
+      ..._json('GS-000042', '2026-10-29', 'delivered', 'paid', method: 'online', fee: 20),
+      'deliveredAt': '2026-10-29T03:30:00Z',
+      'name': 'Rajendra Magarde', 'address': 'House No C 34, Vedanta City, Phase 1, Kandul Road, Raipur', 'pincode': '492001',
+      'subtotal': 390, 'total': 410,
+      'items': [
+        {'sku': 'MILK', 'name': 'Gaia Cow Milk 500 ml', 'qty': 8, 'unitPrice': 30, 'lineTotal': 240},
+        {'sku': 'DAHI', 'name': 'Gaia Dahi Cup 200 g', 'qty': 3, 'unitPrice': 30, 'lineTotal': 90},
+        {'sku': 'LASSI', 'name': 'Gaia Lassi Glass', 'qty': 2, 'unitPrice': 30, 'lineTotal': 60},
+      ],
+    }), issuedOn: DateTime(2026, 11, 4)), assets);
+    expect(String.fromCharCodes(one.take(4)), '%PDF');
+
     final orders = [
       for (var d = 1; d <= 60; d++)
         _o('GS-${1000 + d}', '2026-${(9 + (d - 1) ~/ 30).toString().padLeft(2, '0')}-${(((d - 1) % 30) + 1).toString().padLeft(2, '0')}',
             d % 9 == 0 ? 'cancelled' : 'delivered', d % 2 == 0 ? 'paid' : 'pending', method: d % 2 == 0 ? 'online' : 'autopay', fee: d % 5 == 0 ? 10 : 0),
     ];
-    final bytes = await buildInvoicePdf(sample(orders), await InvoiceAssets.load());
-    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    final many = await buildInvoicePdf(sample(orders), assets);
+    expect(String.fromCharCodes(many.take(4)), '%PDF');
+
     final out = Platform.environment['INVOICE_SAMPLE'];
-    if (out != null) File(out).writeAsBytesSync(bytes);
+    if (out != null) {
+      File('$out-single.pdf').writeAsBytesSync(one);
+      File('$out-range.pdf').writeAsBytesSync(many);
+    }
   });
 }
