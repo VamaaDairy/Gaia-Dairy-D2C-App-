@@ -1,0 +1,92 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gaia_shop/api.dart';
+import 'package:gaia_shop/models.dart';
+import 'package:gaia_shop/screens/autopay_screen.dart';
+import 'package:gaia_shop/store/core.dart';
+import 'package:gaia_shop/theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _show(WidgetTester t, Map<String, dynamic> autopay) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final server = MockClient((req) async => http.Response(jsonEncode(autopay), 200));
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      prefsProvider.overrideWithValue(prefs),
+      vaultProvider.overrideWithValue(TokenVault.memory({TokenVault.customer: 'c' * 64})),
+      apiProvider.overrideWithValue(Api(client: server, base: 'http://test')),
+    ],
+    child: MaterialApp(theme: buildTheme(), home: const AutopayScreen()),
+  ));
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 100));
+}
+
+void main() {
+  test('reads the server\'s autopay answer', () {
+    final a = Autopay.fromJson({
+      'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'upiHandle': 'me@upi', 'validTill': '2029-11-04',
+      'charges': [{'orderNo': 'G1', 'amount': 60, 'status': 'paid', 'day': '2026-11-04', 'failure': null, 'paidAt': '2026-11-05T17:00:00Z'}],
+      'unpaid': 0,
+    });
+    expect(a.active, true);
+    expect(a.required, true);
+    expect(a.charges.single.status, 'paid');
+    expect(a.charges.single.paidAt, isNotNull);
+  });
+
+  testWidgets('off: limits and the set-up button', (t) async {
+    await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(find.text('Autopay is off'), findsOneWidget);
+    expect(find.text('Set up UPI Autopay'), findsOneWidget);
+    for (final l in ['₹500', '₹1,000', '₹2,000', '₹5,000']) {
+      expect(find.text(l), findsOneWidget);
+    }
+    expect(find.text('How it works'), findsOneWidget);
+  });
+
+  testWidgets('waiting for the UPI app', (t) async {
+    await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(find.text('Waiting for your UPI app'), findsOneWidget);
+    expect(find.text('Open the UPI app again'), findsOneWidget);
+    await t.pumpWidget(const SizedBox()); // stop its polling timer
+  });
+
+  testWidgets('on: limit, UPI ID and the payments', (t) async {
+    await _show(t, {
+      'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'upiHandle': 'me@upi', 'validTill': '2029-11-04',
+      'charges': [
+        {'orderNo': 'G1', 'amount': 60, 'status': 'paid', 'day': '2026-11-04'},
+        {'orderNo': 'G2', 'amount': 60, 'status': 'notified', 'day': '2026-11-05'},
+      ],
+      'unpaid': 0,
+    });
+    expect(find.text('Autopay is on'), findsOneWidget);
+    expect(find.textContaining('me@upi'), findsOneWidget);
+    expect(find.text('Set up UPI Autopay'), findsNothing);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Debit due'), findsOneWidget);
+  });
+
+  testWidgets('unpaid after the retries is shown', (t) async {
+    await _show(t, {'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'charges': [{'orderNo': 'G3', 'amount': 90, 'status': 'unpaid'}], 'unpaid': 90});
+    expect(find.textContaining('₹90 could not be collected'), findsOneWidget);
+    expect(find.text('Not collected'), findsOneWidget);
+  });
+
+  test('a 402 from the server carries its code', () async {
+    final api = Api(client: MockClient((_) async => http.Response(jsonEncode({'error': 'Set up UPI Autopay to start a subscription.', 'code': 'autopay_required'}), 402)), base: 'http://test');
+    try {
+      await api.autopay('t');
+      fail('should throw');
+    } on ApiException catch (e) {
+      expect(e.code, 'autopay_required');
+    }
+  });
+}

@@ -5,12 +5,14 @@ import '../api.dart';
 import '../models.dart';
 import '../store/account.dart';
 import '../store/cart.dart';
+import '../store/autopay.dart';
 import '../store/subscriptions.dart';
 import '../subscription_widgets.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'address_picker_screen.dart';
+import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
 import 'my_calendar_screen.dart';
 
@@ -148,12 +150,27 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       if (picked == null) return;
       to = Customer(name: to.name, phone: to.phone, address: picked.address, pincode: picked.pincode ?? '', lat: picked.lat, lng: picked.lng);
     }
+    // subscriptions are paid by UPI Autopay (when the server asks for it): set it up first
     setState(() => _busy = true);
+    final autopay = await ref.read(autopayProvider.notifier).refresh();
+    if (!mounted) return;
+    if (autopay != null && autopay.required && !autopay.active) {
+      setState(() => _busy = false);
+      final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true)));
+      if (on != true || !mounted) return;
+      setState(() => _busy = true);
+    }
     try {
       await ref.read(subscriptionsProvider.notifier).subscribe(product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList());
       messenger.showSnackBar(const SnackBar(content: Text('Subscription started')));
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
     } on ApiException catch (e) {
+      if (e.code == 'autopay_required' && mounted) {
+        setState(() => _busy = false);
+        // the server wants autopay first (e.g. it was switched on since): set it up, then try once more
+        if (await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true))) == true && mounted) return _confirm();
+        return;
+      }
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Something went wrong. Please try again.')));

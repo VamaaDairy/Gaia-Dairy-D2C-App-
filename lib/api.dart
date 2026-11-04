@@ -9,9 +9,12 @@ import 'models.dart';
 
 /// A problem the user can read: the server's message, plus per-field messages for the form.
 class ApiException implements Exception {
-  ApiException(this.message, {this.fields = const {}});
+  ApiException(this.message, {this.fields = const {}, this.code});
   final String message;
   final Map<String, String> fields;
+
+  /// A machine-readable reason, e.g. 'autopay_required'.
+  final String? code;
 
   @override
   String toString() => message;
@@ -195,6 +198,15 @@ class Api {
     return (j['id'] as num).toInt();
   }
 
+  /// The customer's UPI Autopay (subscriptions are paid by it): state, limit, recent charges.
+  Future<Autopay> autopay(String token) async => Autopay.fromJson(await _send(() => _http.get(_u('/autopay'), headers: _bearer(token))));
+
+  /// Starts setting up UPI Autopay; returns Easebuzz's page where the customer approves it in their UPI app.
+  Future<String> startAutopay(String token, {required int maxAmount}) async {
+    final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token), body: jsonEncode({'maxAmount': maxAmount})));
+    return j['url'] as String;
+  }
+
   /// [changes]: qty, frequency/weekdays/everyN, endDate, status (active | paused | cancelled).
   Future<void> updateSubscription(String token, int id, Map<String, Object?> changes) async {
     await _send(() => _http.patch(_u('/subscriptions/$id'), headers: _bearer(token), body: jsonEncode(changes)));
@@ -312,6 +324,6 @@ class Api {
         : r.statusCode == 429
             ? 'Too many requests. Please wait a minute.'
             : 'Something went wrong (${r.statusCode}). Please try again.';
-    throw ApiException(msg, fields: fields);
+    throw ApiException(msg, fields: fields, code: body['code'] is String ? body['code'] as String : null);
   }
 }
