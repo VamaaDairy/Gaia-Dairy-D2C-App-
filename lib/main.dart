@@ -17,6 +17,8 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // the app is designed for an upright phone: rotating the phone does not squeeze it into a short, wide screen
+  unawaited(SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]));
   // the bundled typeface's licence shows in the app's licences page
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Plus Jakarta Sans'], await rootBundle.loadString('assets/fonts/PlusJakartaSans-OFL.txt'));
@@ -69,7 +71,8 @@ class FitScreen extends StatelessWidget {
     EdgeInsets inColumn(EdgeInsets p) =>
         p.copyWith(left: (p.left - side).clamp(0.0, maxWidth), right: (p.right - side).clamp(0.0, maxWidth));
     return ColoredBox(
-      color: Brand.surface,
+      // cream all the way to the edges on a tablet too
+      color: Brand.page,
       child: Center(
         child: Container(
           width: maxWidth,
