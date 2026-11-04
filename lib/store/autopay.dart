@@ -1,0 +1,59 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../api.dart';
+import '../models.dart';
+import 'account.dart';
+import 'core.dart';
+
+/// The signed-in customer's UPI Autopay (subscriptions are paid by it). Not kept on the phone: always asked fresh.
+class AutopayState {
+  const AutopayState({this.info, this.loading = false, this.error});
+  final Autopay? info;
+  final bool loading;
+  final String? error;
+}
+
+final autopayProvider = NotifierProvider<AutopayStore, AutopayState>(AutopayStore.new);
+
+class AutopayStore extends Notifier<AutopayState> {
+  Api get _api => ref.read(apiProvider);
+  String? get _token => ref.read(vaultProvider).read(TokenVault.customer);
+
+  @override
+  AutopayState build() {
+    // a different customer (or none): forget the last one's autopay
+    ref.watch(accountProvider.select((a) => a.signedIn));
+    return const AutopayState();
+  }
+
+  Future<Autopay?> refresh() async {
+    final t = _token;
+    if (t == null) {
+      state = const AutopayState();
+      return null;
+    }
+    state = AutopayState(info: state.info, loading: true);
+    try {
+      final info = await _api.autopay(t);
+      state = AutopayState(info: info);
+      return info;
+    } on ApiException catch (e) {
+      state = AutopayState(info: state.info, error: e.message);
+    } catch (_) {
+      state = AutopayState(info: state.info, error: 'Could not load autopay. Pull down to try again.');
+    }
+    return state.info;
+  }
+
+  /// Opens Easebuzz's page, where the customer approves the mandate in their UPI app.
+  /// Throws [ApiException] when it cannot start.
+  Future<void> setUp(int maxAmount) async {
+    final t = _token;
+    if (t == null) throw ApiException('Please sign in again.');
+    final url = await _api.startAutopay(t, maxAmount: maxAmount);
+    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (!ok) throw ApiException('Could not open the autopay page. Please try again.');
+    state = AutopayState(info: state.info);
+  }
+}

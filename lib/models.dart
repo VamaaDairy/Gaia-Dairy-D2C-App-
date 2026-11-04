@@ -571,3 +571,58 @@ class SubCalendar {
         days: [for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)],
       );
 }
+
+/// UPI Autopay for subscriptions: the bank is told a day ahead, then the day's deliveries are debited.
+class Autopay {
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.upiHandle, this.validTill, this.charges = const [], this.unpaid = 0});
+
+  /// none (not set up or stopped), pending (waiting for the UPI app), active
+  final String state;
+
+  /// Subscriptions can only start with autopay on.
+  final bool required;
+
+  /// Autopay can be set up right now.
+  final bool available;
+  final double? maxAmount;
+  final String? upiHandle;
+  final String? validTill;
+  final List<AutopayCharge> charges;
+
+  /// What could not be collected after the retries: the customer pays it in the app.
+  final double unpaid;
+
+  bool get active => state == 'active';
+
+  factory Autopay.fromJson(Map<String, dynamic> j) => Autopay(
+        state: (j['state'] as String?) ?? 'none',
+        required: j['required'] == true,
+        available: j['available'] == true,
+        maxAmount: (j['maxAmount'] as num?)?.toDouble(),
+        upiHandle: j['upiHandle'] as String?,
+        validTill: j['validTill'] as String?,
+        charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
+        unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+class AutopayCharge {
+  const AutopayCharge({required this.orderNo, required this.amount, required this.status, this.day, this.failure, this.paidAt});
+  final String orderNo;
+  final double amount;
+
+  /// pending / notifying / notified / presenting: on its way; paid; unpaid: the customer pays it in the app
+  final String status;
+  final String? day;
+  final String? failure;
+  final DateTime? paidAt;
+
+  factory AutopayCharge.fromJson(Map<String, dynamic> j) => AutopayCharge(
+        orderNo: j['orderNo'] as String,
+        amount: (j['amount'] as num).toDouble(),
+        status: j['status'] as String,
+        day: j['day'] as String?,
+        failure: j['failure'] as String?,
+        paidAt: j['paidAt'] == null ? null : DateTime.tryParse(j['paidAt'] as String)?.toLocal(),
+      );
+}
