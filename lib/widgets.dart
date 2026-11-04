@@ -20,12 +20,12 @@ const _greyToCream = <double>[
 
 /// A product photo, or a soft placeholder when there isn't one (or it can't load).
 class ProductImage extends StatelessWidget {
-  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false, this.cream = false});
+  const ProductImage({super.key, required this.url, this.size, this.radius = 16, this.circle = false, this.fit = BoxFit.cover, this.outlined = false, this.transparent = false, this.cream = true});
 
   /// No backdrop at all (the website's category icons sit straight on the page).
   final bool transparent;
 
-  /// A website photo on the cream page: its grey backdrop is turned into the cream (the Home rows).
+  /// The photo's grey backdrop (the website's pack shots) turned into the page's cream - everywhere by default.
   final bool cream;
 
   final String? url;
@@ -71,11 +71,13 @@ class ProductImage extends StatelessWidget {
               fit: fit,
               memCacheWidth: px,
               fadeInDuration: const Duration(milliseconds: 150),
-              placeholder: (_, __) => Container(color: Brand.page),
+              // the photo grey, which the cream filter turns into the page colour
+              placeholder: (_, __) => Container(color: Brand.photo),
               errorWidget: (_, __, ___) => _placeholder(),
             );
           });
-    final photo = u != null && u.startsWith('asset:') && !u.endsWith('.svg');
+    // a pack shot, from the Dashboard or shipped in the app (not an icon)
+    final photo = u != null && u.isNotEmpty && !u.split('?').first.endsWith('.svg');
     final onCream = cream && photo;
     final sized = SizedBox(
       width: size,
@@ -358,7 +360,7 @@ class ProductTile extends ConsumerWidget {
 /// The website's product card: the photo on its grey rounded tile (an offer tag on its corner), then on the
 /// page itself - no card around it - the name, size, price, Subscribe, and a full-width navy Add to Cart.
 class SiteProductCard extends StatelessWidget {
-  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width, this.cream = false});
+  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width, this.cream = true});
   final Product product;
   final VoidCallback onOpen;
   final double width;
