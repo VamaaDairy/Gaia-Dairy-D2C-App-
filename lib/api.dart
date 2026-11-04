@@ -156,6 +156,15 @@ class Api {
     return ((j['orders'] as List?) ?? []).map((e) => Order.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// Every order from [from] to [to] (both included), oldest first, for an invoice. A server too old to
+  /// understand dates would answer with just the latest orders, which would make a wrong bill: that is refused.
+  Future<List<Order>> customerOrdersBetween(String token, DateTime from, DateTime to) async {
+    String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final j = await _send(() => _http.get(_u('/customer/orders').replace(queryParameters: {'from': day(from), 'to': day(to)}), headers: {'authorization': 'Bearer $token'}));
+    if (j['from'] == null) throw ApiException('Invoices are not available just yet. Please try again later.');
+    return ((j['orders'] as List?) ?? []).map((e) => Order.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
   // ---- subscriptions (signed-in customer) ----
 
   /// Tells the backend which phone to push to for this signed-in session ([token] is a customer

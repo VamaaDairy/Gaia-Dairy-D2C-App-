@@ -9,6 +9,7 @@ import '../theme.dart';
 import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
 import 'edit_profile_screen.dart';
+import 'invoice_screen.dart';
 import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
 
@@ -153,6 +154,13 @@ class AccountScreen extends ConsumerWidget {
               onTap: () => _go(context, const AutopayScreen()),
             ),
           if (acc.signedIn) ...[
+            gap(),
+            _Row(
+              icon: Icons.request_quote_outlined,
+              title: 'Invoices',
+              subtitle: 'Choose any dates and get your bill as a PDF',
+              onTap: () => _go(context, const InvoiceScreen()),
+            ),
             gap(),
             _Row(
               icon: Icons.location_on_outlined,

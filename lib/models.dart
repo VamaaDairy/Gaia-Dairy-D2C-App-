@@ -150,6 +150,7 @@ class Order {
     required this.paymentStatus,
     required this.createdAt,
     this.deliveredAt,
+    this.billDay,
     this.riderRating,
     this.riderRatingNote,
     required this.name,
@@ -190,6 +191,9 @@ class Order {
   /// When it was handed over (delivered orders only).
   final DateTime? deliveredAt;
 
+  /// The day this order counts for on an invoice (only sent when orders are asked for by date).
+  final DateTime? billDay;
+
   /// The stars (1-5) and note the customer gave the delivery partner, once they have.
   final int? riderRating;
   final String? riderRatingNote;
@@ -214,6 +218,7 @@ class Order {
         paymentStatus: (j['paymentStatus'] as String?) ?? 'pending',
         createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
         deliveredAt: j['deliveredAt'] == null ? null : DateTime.parse(j['deliveredAt'] as String).toLocal(),
+        billDay: j['billDay'] is String ? DateTime.tryParse(j['billDay'] as String) : null,
         riderRating: (j['riderRating'] as num?)?.toInt(),
         riderRatingNote: j['riderRatingNote'] as String?,
         name: j['name'] as String,
