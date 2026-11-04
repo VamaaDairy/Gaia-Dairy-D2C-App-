@@ -113,7 +113,7 @@ class AddButton extends ConsumerWidget {
     // only this product's quantity: the button rebuilds when it changes, not for every cart change
     final qty = ref.watch(cartProvider.select((c) => c.qtyOf(product.sku)));
     final cart = ref.read(cartProvider.notifier);
-    final w = width ?? (large ? 160.0 : (qty == 0 ? 112.0 : 84.0));
+    final w = width ?? (large ? 160.0 : (qty == 0 ? 130.0 : 84.0));
     final h = large ? 50.0 : 40.0;
     final r = BorderRadius.circular(large ? 14 : 9);
 
@@ -195,10 +195,10 @@ class AddToCartPill extends StatelessWidget {
         child: const FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add_shopping_cart_rounded, size: 15, color: Brand.accent),
-            SizedBox(width: 5),
-            Text('Add to Cart', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
-            Icon(Icons.chevron_right_rounded, size: 16, color: Brand.accent),
+            Icon(Icons.add_shopping_cart_rounded, size: 17, color: Brand.accent),
+            SizedBox(width: 6),
+            Text('Add to Cart', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Brand.accent)),
+            Icon(Icons.chevron_right_rounded, size: 18, color: Brand.accent),
           ]),
         ),
       ),
@@ -219,10 +219,10 @@ class SubscribeLink extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.event_repeat_rounded, size: 15, color: Brand.accent),
-            const SizedBox(width: 5),
-            const Text('Subscribe', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Brand.accent)),
-            if (chevron) const Icon(Icons.chevron_right_rounded, size: 16, color: Brand.accent),
+            const Icon(Icons.event_repeat_rounded, size: 17, color: Brand.accent),
+            const SizedBox(width: 6),
+            const Text('Subscribe', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Brand.accent)),
+            if (chevron) const Icon(Icons.chevron_right_rounded, size: 18, color: Brand.accent),
           ]),
         ),
       );
@@ -358,13 +358,16 @@ class ProductTile extends ConsumerWidget {
 /// The website's product card: the photo on its grey rounded tile (an offer tag on its corner), then on the
 /// page itself - no card around it - the name, size, price, Subscribe, and a full-width navy Add to Cart.
 class SiteProductCard extends StatelessWidget {
-  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width});
+  const SiteProductCard({super.key, required this.product, required this.onOpen, required this.width, this.cream = false});
   final Product product;
   final VoidCallback onOpen;
   final double width;
 
+  /// The photo's grey backdrop turned cream, as in the Home rows (the product page's rails).
+  final bool cream;
+
   /// Its height at [width]: the square photo plus room for two lines of name, size, price, Subscribe and the button.
-  static double heightFor(double width) => width + 172;
+  static double heightFor(double width) => width + 188;
 
   @override
   Widget build(BuildContext context) {
@@ -378,7 +381,7 @@ class SiteProductCard extends StatelessWidget {
           AspectRatio(
             aspectRatio: 1,
             child: Stack(children: [
-              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain))),
+              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain, cream: cream))),
               if (p.offPercent > 0)
                 Positioned(
                   left: 8,
@@ -393,16 +396,16 @@ class SiteProductCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SizedBox(
-            height: 40,
-            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3, color: Brand.title)),
+            height: 46,
+            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3, color: Brand.title)),
           ),
           SizedBox(
-            height: 18,
-            child: Text(p.size ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w500)),
+            height: 21,
+            child: Text(p.size ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, color: Brand.muted, fontWeight: FontWeight.w500)),
           ),
           const SizedBox(height: 2),
-          SizedBox(height: 24, child: PriceTag(product: p, size: 16)),
-          SizedBox(height: 28, child: Align(alignment: Alignment.centerLeft, child: SubscribeLink(product: p))),
+          SizedBox(height: 28, child: PriceTag(product: p, size: 19)),
+          SizedBox(height: 31, child: Align(alignment: Alignment.centerLeft, child: SubscribeLink(product: p))),
           const SizedBox(height: 6),
           AddButton(product: p, width: width),
         ]),
@@ -416,7 +419,7 @@ class SiteProductCard extends StatelessWidget {
 class ProductRowCard extends StatelessWidget {
   const ProductRowCard({super.key, required this.product, required this.onOpen, this.width = 300});
 
-  static const double height = 176;
+  static const double height = 192;
   final Product product;
   final VoidCallback onOpen;
   final double width;
@@ -450,14 +453,14 @@ class ProductRowCard extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 12, 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, height: 1.25, color: Brand.ink)),
+                  Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.25, color: Brand.ink)),
                   if (p.size != null && p.size!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
-                      child: Text(p.size!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
+                      child: Text(p.size!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Brand.muted, fontWeight: FontWeight.w600)),
                     ),
                   const Spacer(),
-                  PriceTag(product: p, size: 15.5),
+                  PriceTag(product: p, size: 18),
                   const SizedBox(height: 2),
                   SubscribeLink(product: p, chevron: true),
                   const SizedBox(height: 2),

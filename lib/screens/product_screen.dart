@@ -272,7 +272,7 @@ class _Rail extends StatelessWidget {
   final List<Product> products;
   final void Function(Product) onOpen;
 
-  static const _w = 146.0;
+  static const _w = 158.0;
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +290,7 @@ class _Rail extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: products.length,
               separatorBuilder: (_, __) => const SizedBox(width: 14),
-              itemBuilder: (_, i) => SiteProductCard(product: products[i], width: _w, onOpen: () => onOpen(products[i])),
+              itemBuilder: (_, i) => SiteProductCard(product: products[i], width: _w, cream: true, onOpen: () => onOpen(products[i])),
             ),
           ),
         ],
