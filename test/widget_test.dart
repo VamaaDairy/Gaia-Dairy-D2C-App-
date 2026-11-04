@@ -7,6 +7,8 @@ import 'package:gaia_shop/main.dart';
 import 'package:gaia_shop/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gaia_shop/store/cart.dart';
+import 'package:gaia_shop/screens/orders_screen.dart';
+import 'package:gaia_shop/store/account.dart';
 import 'package:gaia_shop/store/core.dart';
 import 'package:gaia_shop/theme.dart';
 import 'package:gaia_shop/widgets.dart';
@@ -285,6 +287,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Could not reach the server'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
+    });
+  });
+
+  group('order history', () {
+    testWidgets('signed out: no orders are fetched or shown, even with order keys saved on the phone', (tester) async {
+      SharedPreferences.setMockInitialValues({'gaia_order_keys_v1': ['k' * 32]});
+      final prefs = await SharedPreferences.getInstance();
+      var calls = 0;
+      final server = MockClient((req) async {
+        calls++;
+        return http.Response('{"orders": []}', 200);
+      });
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          vaultProvider.overrideWithValue(TokenVault.memory()),
+          apiProvider.overrideWithValue(Api(client: server, base: 'http://test')),
+        ],
+        child: const MaterialApp(home: OrdersScreen()),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to see your orders'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(calls, 0);
+    });
+
+    testWidgets('signing out forgets the order keys kept on the phone', (tester) async {
+      SharedPreferences.setMockInitialValues({'gaia_order_keys_v1': ['k' * 32]});
+      final prefs = await SharedPreferences.getInstance();
+      final c = ProviderContainer(overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        vaultProvider.overrideWithValue(TokenVault.memory({TokenVault.customer: 'c' * 64})),
+        apiProvider.overrideWithValue(Api(client: MockClient((_) async => http.Response('{}', 200)), base: 'http://test')),
+      ]);
+      expect(c.read(accountProvider).signedIn, true);
+      await c.read(accountProvider.notifier).signOut();
+      expect(c.read(accountProvider).signedIn, false);
+      expect(prefs.getStringList('gaia_order_keys_v1'), isNull);
     });
   });
 }

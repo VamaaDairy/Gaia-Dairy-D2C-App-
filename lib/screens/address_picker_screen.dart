@@ -47,7 +47,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
     super.dispose();
   }
 
-  Future<void> _moveTo(double lat, double lng, {double zoom = 17}) async {
+  Future<void> _moveTo(double lat, double lng, {double zoom = 16}) async {
     await _map?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(lat, lng), zoom));
   }
 
@@ -146,7 +146,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
                   )
                 : MapLibreMap(
                     styleString: map.styleUrl,
-                    initialCameraPosition: CameraPosition(target: start, zoom: widget.initial == null ? 12 : 17),
+                    initialCameraPosition: CameraPosition(target: start, zoom: widget.initial == null ? 12 : 16),
                     trackCameraPosition: true,
                     compassEnabled: false,
                     rotateGesturesEnabled: false,
