@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../gaia_map.dart';
+import '../invoice.dart';
 import '../models.dart';
 import '../store/account.dart';
 import '../store/cart.dart';
@@ -16,6 +17,7 @@ import '../store/map.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'invoice_screen.dart';
 import 'cart_screen.dart';
 
 const _steps = ['placed', 'confirmed', 'out_for_delivery', 'delivered'];
@@ -354,6 +356,15 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
               ),
             ),
             if (o.notes != null && o.notes!.trim().isNotEmpty) line('Note', Text(o.notes!, style: value)),
+            if (Invoice.isBilled(o))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InvoicePreviewScreen(invoice: Invoice.forOrder(o)))),
+                  icon: const Icon(Icons.request_quote_outlined, size: 20),
+                  label: const Text('Download invoice'),
+                ),
+              ),
             const SizedBox(height: 28),
           ],
         ),

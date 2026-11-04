@@ -68,9 +68,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         return;
       }
       final inv = Invoice(from: _range.start, to: _range.end, customer: account.customer, orders: orders);
-      final pdf = await buildInvoicePdf(inv, await InvoiceAssets.load());
-      if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _InvoicePreview(pdf: pdf, fileName: 'Gaia-Invoice-${inv.number}.pdf')));
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => InvoicePreviewScreen(invoice: inv)));
     } on ApiException catch (e) {
       if (mounted) setState(() => _message = e.message);
     } catch (_) {
@@ -137,20 +135,22 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
 }
 
 /// The finished invoice, with print and share (save as PDF, WhatsApp, email).
-class _InvoicePreview extends StatelessWidget {
-  const _InvoicePreview({required this.pdf, required this.fileName});
-  final Uint8List pdf;
-  final String fileName;
+class InvoicePreviewScreen extends StatelessWidget {
+  InvoicePreviewScreen({super.key, required this.invoice}) : _pdf = InvoiceAssets.load().then((a) => buildInvoicePdf(invoice, a));
+  final Invoice invoice;
+  final Future<Uint8List> _pdf;
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Invoice')),
         body: PdfPreview(
-          build: (_) async => pdf,
-          pdfFileName: fileName,
+          build: (_) => _pdf,
+          pdfFileName: 'Gaia-${invoice.number}.pdf',
           canChangeOrientation: false,
           canChangePageFormat: false,
           canDebug: false,
+          loadingWidget: const Center(child: CircularProgressIndicator(color: Brand.accent)),
+          onError: (_, __) => const Center(child: Text('Could not make the invoice. Please try again.')),
         ),
       );
 }
