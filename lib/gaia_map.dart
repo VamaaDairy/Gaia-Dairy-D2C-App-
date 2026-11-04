@@ -1,7 +1,8 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +37,7 @@ String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(
 
 /// The Ola map with icon markers and an optional route line. Shows a quiet note instead when maps are not switched on.
 class GaiaMap extends ConsumerStatefulWidget {
-  const GaiaMap({super.key, required this.markers, this.route = const [], this.height = 220, this.radius = 16, this.follow, this.padding = const EdgeInsets.all(56)});
+  const GaiaMap({super.key, required this.markers, this.route = const [], this.height = 220, this.radius = 16, this.follow, this.padding = const EdgeInsets.all(72)});
 
   final List<MapMarker> markers;
   final List<GeoPoint> route;
@@ -63,6 +64,23 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
   Line? _line;
   final List<(MarkerKind, Symbol?, Circle?)> _marks = [];
   String _lastFit = '';
+
+  /// The customer moved or zoomed the map: leave the camera where they put it until they tap re-centre.
+  bool _userMoved = false;
+
+  Future<void> _zoom(double by) async {
+    _userMoved = true;
+    await _c?.animateCamera(by > 0 ? CameraUpdate.zoomIn() : CameraUpdate.zoomOut());
+  }
+
+  Future<void> _recentre() async {
+    final c = _c;
+    if (c == null) return;
+    _userMoved = false;
+    _fitted = false;
+    _lastFit = '';
+    await _camera(c);
+  }
 
   @override
   void didUpdateWidget(GaiaMap old) {
@@ -166,9 +184,10 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
       );
 
   Future<void> _camera(MapLibreMapController c) async {
+    if (_userMoved) return;
     final f = widget.follow;
     if (f != null) {
-      await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng(f.lat, f.lng), 16.5));
+      await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng(f.lat, f.lng), 15));
       return;
     }
     final pts = [...widget.markers.map((m) => m.point), ...widget.route];
@@ -185,8 +204,9 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
     if (_fitted && key == _lastFit) return;
     _fitted = true;
     _lastFit = key;
-    if (pts.length == 1 || (n - s < 0.0005 && e - w < 0.0005)) {
-      await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng(pts.first.lat, pts.first.lng), 15.5));
+    // one spot, or the rider already at the door: the neighbourhood, not the street
+    if (pts.length == 1 || (n - s < 0.002 && e - w < 0.002)) {
+      await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng((s + n) / 2, (w + e) / 2), 14));
       return;
     }
     final p = widget.padding;
@@ -212,9 +232,15 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
                     : const Text('Live map is not available right now.', textAlign: TextAlign.center, style: TextStyle(color: Brand.muted)),
               )
             : Stack(children: [
-                Positioned.fill(child: MapLibreMap(
+                Positioned.fill(child: Listener(
+                // any touch on the map means the customer is looking around: stop re-fitting the camera
+                onPointerDown: (_) => _userMoved = true,
+                child: MapLibreMap(
                 styleString: map.styleUrl,
-                initialCameraPosition: CameraPosition(target: LatLng(first.lat, first.lng), zoom: 14),
+                initialCameraPosition: CameraPosition(target: LatLng(first.lat, first.lng), zoom: 13),
+                // the map gets pinch, drag and double-tap itself, even inside a scrolling page
+                gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+                minMaxZoomPreference: const MinMaxZoomPreference(5, 18),
                 compassEnabled: false,
                 // the attribution (i) sits above whatever card rests on the map's bottom edge
                 attributionButtonMargins: const math.Point(12, 72),
@@ -240,13 +266,45 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
                   if (mounted) setState(() {});
                   await _draw();
                 },
-              )),
+              ))),
+                // zoom in / out and back to the order, for one-handed use
+                if (_styleReady)
+                  Positioned(
+                    right: 12,
+                    top: 12,
+                    child: Column(children: [
+                      _MapButton(icon: Icons.add_rounded, tooltip: 'Zoom in', onTap: () => _zoom(1)),
+                      const SizedBox(height: 8),
+                      _MapButton(icon: Icons.remove_rounded, tooltip: 'Zoom out', onTap: () => _zoom(-1)),
+                      const SizedBox(height: 8),
+                      _MapButton(icon: Icons.my_location_rounded, tooltip: 'Back to my order', onTap: _recentre),
+                    ]),
+                  ),
                 // the native map view is black until its style arrives (slow on mobile data)
                 if (!_styleReady) const Positioned.fill(child: ColoredBox(color: Brand.surface, child: Center(child: _Loading()))),
               ]),
       ),
     );
   }
+}
+
+class _MapButton extends StatelessWidget {
+  const _MapButton({required this.icon, required this.tooltip, required this.onTap});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Brand.page,
+        shape: const CircleBorder(side: BorderSide(color: Brand.line)),
+        elevation: 2,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Tooltip(message: tooltip, child: SizedBox(width: 42, height: 42, child: Icon(icon, color: Brand.accent, size: 22))),
+        ),
+      );
 }
 
 class _Loading extends StatelessWidget {

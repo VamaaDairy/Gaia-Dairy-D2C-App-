@@ -6,6 +6,7 @@ import '../store/account.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'customer_login_screen.dart';
 import 'order_screen.dart';
 
 /// Colour and icon of an order status, used on the list and the order page.
@@ -49,7 +50,18 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     final orders = s.orders.where((o) => _filter == 0 || (_filter == 1 ? o.isOpen : !o.isOpen)).toList();
 
     Widget body;
-    if (s.loading && s.orders.isEmpty) {
+    if (!s.signedIn) {
+      body = ListView(children: [
+        const SizedBox(height: 70),
+        EmptyState(
+          icon: Icons.lock_outline_rounded,
+          title: 'Sign in to see your orders',
+          message: 'Your orders, live tracking and past bills are kept on your account.',
+          action: 'Sign in',
+          onAction: () => CustomerLoginScreen.ensure(context, reason: 'Sign in to see your orders.'),
+        ),
+      ]);
+    } else if (s.loading && s.orders.isEmpty) {
       body = ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: 3,
@@ -77,6 +89,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Orders'), automaticallyImplyLeading: false),
       body: Column(children: [
+        if (s.signedIn)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
           child: Row(children: [

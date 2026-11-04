@@ -22,7 +22,8 @@ class Account {
   final String? error;
   final bool hasKeys;
 
-  bool get hasOrders => hasKeys || signedIn;
+  /// Order history is only shown to a signed-in customer (not to whoever picks up the phone).
+  bool get hasOrders => signedIn;
 
   Account copyWith({Customer? customer, bool? signedIn, List<Order>? orders, bool? loading, Object? error = keep, bool? hasKeys}) => Account(
         customer: customer ?? this.customer,
@@ -158,15 +159,20 @@ class AccountStore extends Notifier<Account> {
   Future<void> signOut() async {
     final t = _token;
     await _vault.delete(TokenVault.customer);
-    state = state.copyWith(signedIn: false, orders: const []);
+    await _forgetOrders();
+    state = state.copyWith(signedIn: false, orders: const [], hasKeys: false);
     if (t != null) await _api.customerLogout(t);
   }
 
   /// The session is gone on the server (signed out elsewhere, account removed): forget it here too.
   Future<void> _sessionEnded() async {
     await _vault.delete(TokenVault.customer);
-    state = state.copyWith(signedIn: false, orders: const []);
+    await _forgetOrders();
+    state = state.copyWith(signedIn: false, orders: const [], hasKeys: false);
   }
+
+  /// Signed out: the phone no longer keeps the keys of the orders placed on it, so the next person sees none.
+  Future<void> _forgetOrders() => ref.read(prefsProvider).remove(_keysKey);
 
   /// Places the order on the signed-in account. On success it is remembered, along with the
   /// delivery details for next time. Throws [ApiException] asking to sign in when there is no account.
@@ -188,14 +194,15 @@ class AccountStore extends Notifier<Account> {
   }
 
   Future<void> refresh() async {
-    final t = _token, keys = _keys;
-    if (keys.isEmpty && t == null) {
+    final t = _token;
+    // no account, no order history
+    if (t == null) {
       state = state.copyWith(orders: const []);
       return;
     }
     state = state.copyWith(loading: true, error: null);
     try {
-      final orders = t != null ? await _api.customerOrders(t) : await _api.orders(keys);
+      final orders = await _api.customerOrders(t);
       state = state.copyWith(orders: orders, loading: false);
     } on ApiException catch (e) {
       state = state.copyWith(loading: false, error: e.message);
