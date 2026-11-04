@@ -212,6 +212,18 @@ class AccountStore extends Notifier<Account> {
     }
   }
 
+  /// Every order in these dates, for an invoice. Throws [ApiException] when it cannot be fetched.
+  Future<List<Order>> ordersBetween(DateTime from, DateTime to) async {
+    final t = _token;
+    if (t == null) throw ApiException('Please sign in again.');
+    try {
+      return await _api.customerOrdersBetween(t, from, to);
+    } on ApiException catch (e) {
+      if (e.message.contains('sign in')) await _sessionEnded();
+      rethrow;
+    }
+  }
+
   /// Pays an order that is awaiting payment: our server starts an Easebuzz payment, the Easebuzz
   /// checkout opens, and then our server checks with Easebuzz how it went. Returns the order as it now
   /// stands - paid and placed, or still awaiting payment.
