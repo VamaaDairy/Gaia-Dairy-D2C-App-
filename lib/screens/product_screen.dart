@@ -101,8 +101,8 @@ class _GalleryState extends ConsumerState<_Gallery> {
         );
 
     return Container(
-      // white, like the pack shots, with a hairline where the details start
-      decoration: const BoxDecoration(color: Brand.photo, border: Border(bottom: BorderSide(color: Brand.line))),
+      // the page cream right up under the status bar (the photos' grey turns cream too), a hairline where the details start
+      decoration: const BoxDecoration(color: Brand.page, border: Border(bottom: BorderSide(color: Brand.line))),
       padding: EdgeInsets.only(top: top),
       child: Stack(
         children: [

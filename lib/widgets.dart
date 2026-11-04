@@ -308,7 +308,7 @@ class ProductTile extends ConsumerWidget {
                     Positioned.fill(
                       // the website's photo fills the box (its grey is the box's); others sit on white with room
                       child: Container(
-                        decoration: BoxDecoration(color: (p.image ?? '').startsWith('asset:') ? Brand.photo : Brand.page, borderRadius: BorderRadius.circular(14)),
+                        decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(14)),
                         clipBehavior: Clip.antiAlias,
                         padding: (p.image ?? '').startsWith('asset:') ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 10, 10, 18),
                         child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),

@@ -212,7 +212,12 @@ class _Card extends StatelessWidget {
               top: 14,
               bottom: 14,
               width: p != null ? w * 0.54 : w * 0.6,
-              child: text,
+              // a very large system font on a small phone: the words shrink a little to stay inside the card
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SizedBox(width: p != null ? w * 0.54 : w * 0.6, child: text),
+              ),
             ),
           ],
         );
