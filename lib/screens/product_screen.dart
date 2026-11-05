@@ -19,12 +19,19 @@ class ProductScreen extends ConsumerWidget {
   void _open(BuildContext context, Product p) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: p)));
 
+  /// Another size of this product: the page switches in place (no new page to go back through).
+  void _switch(BuildContext context, Product p) => Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(pageBuilder: (_, __, ___) => ProductScreen(product: p), transitionDuration: Duration.zero, reverseTransitionDuration: Duration.zero),
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = product;
     final info = infoFor(p);
     final all = ref.watch(catalogProvider.select((c) => c.products));
     final sameRange = [for (final o in all) if (o.sku != p.sku && o.category == p.category) o];
+    // the same product in its other pack sizes (Malai Paneer 200 g / 500 g / 1 kg), smallest first
+    final sizes = sizesOf(p, all);
     // one or two from each other category, so the row shows the range rather than six ghees
     final seen = <String, int>{};
     final others = <Product>[];
@@ -40,7 +47,7 @@ class ProductScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _Gallery(product: p)),
-          SliverToBoxAdapter(child: _Header(product: p)),
+          SliverToBoxAdapter(child: _Header(product: p, sizes: sizes, onSize: (o) => _switch(context, o))),
           SliverToBoxAdapter(child: _Details(info: info)),
           if (sameRange.isNotEmpty) SliverToBoxAdapter(child: _Rail(title: 'More in ${p.category}', products: sameRange, onOpen: (o) => _open(context, o))),
           if (others.isNotEmpty) SliverToBoxAdapter(child: _Rail(title: 'You may also like', products: others, onOpen: (o) => _open(context, o))),
@@ -158,9 +165,42 @@ class _GalleryState extends ConsumerState<_Gallery> {
   }
 }
 
+/// Every pack of [p] (same name and category) when there is more than one, smallest first; else empty.
+List<Product> sizesOf(Product p, List<Product> all) {
+  final key = p.name.trim().toLowerCase();
+  final same = [for (final o in all) if (o.category == p.category && o.name.trim().toLowerCase() == key) o];
+  if (same.length < 2) return const [];
+  final at = {for (var i = 0; i < same.length; i++) same[i].sku: i};
+  same.sort((a, b) {
+    final x = packAmount(a.size), y = packAmount(b.size);
+    if (x != null && y != null && x != y) return x.compareTo(y);
+    if (x == null && y != null) return 1;
+    if (x != null && y == null) return -1;
+    return at[a.sku]!.compareTo(at[b.sku]!); // as the list orders them
+  });
+  return same;
+}
+
+/// "200 g" -> 200, "1 kg" -> 1000, "1 Ltr" -> 1000, "6 x 80 g" -> 480 (grams or millilitres); null when unclear.
+double? packAmount(String? size) {
+  if (size == null) return null;
+  final t = size.toLowerCase().replaceAll(',', '.');
+  final m = RegExp(r'(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams|grm|grms|l|ltr|ltrs|litre|litres|liter|ml)\b').firstMatch(t);
+  if (m == null) return null;
+  final count = m.group(1) == null ? 1 : double.parse(m.group(1)!);
+  final n = double.parse(m.group(2)!);
+  final unit = m.group(3)!;
+  final big = unit.startsWith('k') || unit == 'l' || unit.startsWith('lt') || unit.startsWith('li');
+  return count * n * (big ? 1000 : 1);
+}
+
 class _Header extends StatelessWidget {
-  const _Header({required this.product});
+  const _Header({required this.product, this.sizes = const [], this.onSize});
   final Product product;
+
+  /// All packs of this product (this one included); empty when it comes in one size.
+  final List<Product> sizes;
+  final void Function(Product)? onSize;
 
   @override
   Widget build(BuildContext context) {
@@ -182,7 +222,25 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 10),
           // the website's Kamal title
           Text(p.name, style: const TextStyle(fontFamily: displayFont, fontSize: 30, height: 1.15, color: Brand.accent)),
-          if (p.size != null && p.size!.isNotEmpty) ...[
+          if (sizes.length > 1) ...[
+            const SizedBox(height: 12),
+            // the other packs: tap one and the page shows it
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final o in sizes)
+                ChoiceChip(
+                  label: Text(o.size?.isNotEmpty == true ? o.size! : o.name),
+                  selected: o.sku == p.sku,
+                  showCheckmark: false,
+                  backgroundColor: Brand.page,
+                  selectedColor: Brand.accent,
+                  side: BorderSide(color: o.sku == p.sku ? Brand.accent : Brand.line, width: 1.4),
+                  labelStyle: TextStyle(fontFamily: appFont, fontSize: 15, fontWeight: FontWeight.w700, color: o.sku == p.sku ? Colors.white : Brand.accent),
+                  onSelected: (_) {
+                    if (o.sku != p.sku) onSize?.call(o);
+                  },
+                ),
+            ]),
+          ] else if (p.size != null && p.size!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(p.size!, style: const TextStyle(fontSize: 14, color: Brand.muted, fontWeight: FontWeight.w600)),
           ],
