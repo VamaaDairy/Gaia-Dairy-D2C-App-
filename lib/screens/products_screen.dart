@@ -25,6 +25,9 @@ class ProductsScreen extends ConsumerStatefulWidget {
 class _ProductsScreenState extends ConsumerState<ProductsScreen> {
   static const _railWidth = 88.0;
   final _search = TextEditingController();
+
+  /// Ghee's filter: all, cow or desi.
+  String _gheeFilter = 'All';
   bool _searchOpen = false;
 
   @override
@@ -128,7 +131,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     message: term.isEmpty ? 'No products in this category yet.' : 'No product matches "${_search.text.trim()}".',
                   ),
                 ])
-              : GridView.builder(
+              : term.isEmpty && splitFor(current) != null
+                  ? _split(splitFor(current)!, shown, cardW, current!)
+                  : GridView.builder(
                   // a new category starts at its top
                   key: ValueKey('products-${term.isEmpty ? current : 'search'}'),
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -139,13 +144,103 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   itemBuilder: (_, i) => SiteProductCard(
                     product: shown[i],
                     width: cardW,
-                    onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: shown[i]))),
+                    onOpen: () => _open(shown[i]),
                   ),
                 ),
         ),
       ),
     ]);
   }
+
+  void _open(Product p) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: p)));
+
+  /// A category shown as two kinds side by side (Dahi | Kadhi Dahi, Desi | Cow Ghee); Ghee also has filter chips.
+  Widget _split(ProductSplit split, List<Product> shown, double cardW, String category) {
+    final left = [for (final p in shown) if (!split.isRight(p)) p];
+    final right = [for (final p in shown) if (split.isRight(p)) p];
+    final filter = split.filters.isEmpty ? 'All' : _gheeFilter;
+    final only = filter == 'All' ? null : (filter == split.rightFilter ? right : left);
+
+    Widget column(String title, List<Product> items) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(title, style: const TextStyle(fontFamily: displayFont, fontSize: 19, color: Brand.accent, height: 1.1)),
+          ),
+          for (final p in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: SizedBox(height: SiteProductCard.heightFor(cardW), child: SiteProductCard(product: p, width: cardW, onOpen: () => _open(p))),
+            ),
+        ]);
+
+    return ListView(
+      // a new category (or filter) starts at its top
+      key: ValueKey('products-$category-$filter'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 28),
+      children: [
+        if (split.filters.isNotEmpty) ...[
+          Wrap(spacing: 8, children: [
+            for (final f in split.filters)
+              ChoiceChip(
+                label: Text(f),
+                selected: filter == f,
+                showCheckmark: false,
+                backgroundColor: Brand.page,
+                selectedColor: Brand.accent,
+                side: BorderSide(color: filter == f ? Brand.accent : Brand.line, width: 1.4),
+                labelStyle: TextStyle(fontFamily: appFont, fontSize: 14, fontWeight: FontWeight.w700, color: filter == f ? Colors.white : Brand.accent),
+                onSelected: (_) => setState(() => _gheeFilter = f),
+              ),
+          ]),
+          const SizedBox(height: 14),
+        ],
+        if (only != null)
+          // one kind: the usual two-across grid
+          Wrap(spacing: 12, runSpacing: 20, children: [
+            for (final p in only) SizedBox(width: cardW, height: SiteProductCard.heightFor(cardW), child: SiteProductCard(product: p, width: cardW, onOpen: () => _open(p))),
+          ])
+        else
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: cardW, child: column(split.leftTitle, left)),
+            const SizedBox(width: 12),
+            SizedBox(width: cardW, child: column(split.rightTitle, right)),
+          ]),
+      ],
+    );
+  }
+}
+
+/// How a category is shown as two kinds side by side, and (optionally) filtered to one.
+class ProductSplit {
+  const ProductSplit({required this.leftTitle, required this.rightTitle, required this.isRight, this.filters = const [], this.rightFilter = ''});
+  final String leftTitle;
+  final String rightTitle;
+
+  /// The product goes in the right-hand column.
+  final bool Function(Product) isRight;
+
+  /// Filter chips ('All' first); [rightFilter] is the one that means the right-hand column.
+  final List<String> filters;
+  final String rightFilter;
+}
+
+/// Dahi: Dahi | Kadhi Dahi. Ghee: Desi Ghee | Cow Ghee, with All / Cow / Desi. Others: none (the usual grid).
+ProductSplit? splitFor(String? category) {
+  final c = (category ?? '').toLowerCase();
+  if (c == 'dahi') {
+    return ProductSplit(leftTitle: 'Dahi', rightTitle: 'Kadhi Dahi', isRight: (p) => p.name.toLowerCase().contains('kadhi'));
+  }
+  if (c == 'ghee') {
+    return ProductSplit(
+      leftTitle: 'Desi Ghee',
+      rightTitle: 'Cow Ghee',
+      isRight: (p) => p.name.toLowerCase().contains('cow'),
+      filters: const ['All', 'Cow', 'Desi'],
+      rightFilter: 'Cow',
+    );
+  }
+  return null;
 }
 
 /// One category in the rail: its photo in a rounded box (plain; the name goes bold and a bar marks it), the name below.
