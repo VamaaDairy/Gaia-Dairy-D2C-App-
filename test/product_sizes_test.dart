@@ -58,17 +58,14 @@ void main() {
     expect(sizesOf(all.firstWhere((p) => p.sku == '1029'), all), isEmpty); // the tin is another product
   });
 
-  test('pouches, cups and buckets of one dahi are one product: smallest first, the pack named', () {
+  test('only packs with the same name are sizes: Dahi Pouch without the bucket or the cup', () {
     final all = Catalog.fromJson(_catalog).products;
     final dahi = sizesOf(all.firstWhere((p) => p.sku == '1012'), all);
-    // same quantity (200 g Pouch / Cup): the Product Master's order decides (here the pouch is listed first)
-    expect(dahi.map((p) => sizeLabel(p, dahi)), ['200 g Pouch', '200 g Cup', '1 kg Pouch', '5 kg Pouch', '5 kg Bucket', '15 kg Bucket']);
-    final kadhi = sizesOf(all.firstWhere((p) => p.sku == '1022'), all);
-    expect(kadhi.map((p) => sizeLabel(p, kadhi)), ['200 g Pouch', '5 kg Pouch', '15 kg Bucket']);
-    // Lychee Dahi stays its own product; Paneer (one pack kind) keeps plain sizes
-    expect(sizesOf(all.firstWhere((p) => p.sku == '1017'), all), isEmpty);
-    final paneer = sizesOf(all.firstWhere((p) => p.sku == '1005'), all);
-    expect(paneer.map((p) => sizeLabel(p, paneer)), ['200 g', '500 g', '1 kg']);
+    expect(dahi.map((p) => p.size), ['200 g', '1 kg', '5 kg']);
+    final kadhi = sizesOf(all.firstWhere((p) => p.sku == '1020'), all);
+    expect(kadhi.map((p) => p.size), ['200 g', '5 kg']);
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1016'), all).map((p) => p.size), ['5 kg', '15 kg']); // the buckets are their own product
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1011'), all), isEmpty); // the cup has one size
   });
 
   testWidgets('the product page shows the sizes and switches to the one tapped', (t) async {
