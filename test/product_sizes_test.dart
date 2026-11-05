@@ -25,6 +25,16 @@ final _catalog = {
     _p('1006', 'Gaia Malai Paneer', '500 g', 230),
     _p('1029', 'Gaia Cow Ghee Jar', '200 ml', 189, cat: 'Ghee'),
     _p('1033', 'Gaia Premium Ghee Tin', '15 kg', 13000, cat: 'Ghee'),
+    _p('1016', 'Gaia Dahi Bucket', '15 kg', 1200, cat: 'Dahi'),
+    _p('1015', 'Gaia Dahi Pouch', '5 kg', 380, cat: 'Dahi'),
+    _p('1012', 'Gaia Dahi Pouch', '200 g', 20, cat: 'Dahi'),
+    _p('1047', 'Gaia Dahi Bucket', '5 kg', 430, cat: 'Dahi'),
+    _p('1011', 'Gaia Dahi Cup', '200 g', 25, cat: 'Dahi'),
+    _p('1014', 'Gaia Dahi Pouch', '1 kg', 85, cat: 'Dahi'),
+    _p('1017', 'Gaia Lychee Dahi', '90 g', 30, cat: 'Dahi'),
+    _p('1020', 'Gaia Kadhi Dahi Pouch', '200 g', 16, cat: 'Dahi'),
+    _p('1022', 'Gaia Kadhi Dahi Bucket', '15 kg', 1050, cat: 'Dahi'),
+    _p('1021', 'Gaia Kadhi Dahi Pouch', '5 kg', 290, cat: 'Dahi'),
   ],
 };
 
@@ -46,6 +56,19 @@ void main() {
     final paneer = all.firstWhere((p) => p.sku == '1007');
     expect(sizesOf(paneer, all).map((p) => p.size), ['200 g', '500 g', '1 kg']);
     expect(sizesOf(all.firstWhere((p) => p.sku == '1029'), all), isEmpty); // the tin is another product
+  });
+
+  test('pouches, cups and buckets of one dahi are one product: smallest first, the pack named', () {
+    final all = Catalog.fromJson(_catalog).products;
+    final dahi = sizesOf(all.firstWhere((p) => p.sku == '1012'), all);
+    // same quantity (200 g Pouch / Cup): the Product Master's order decides (here the pouch is listed first)
+    expect(dahi.map((p) => sizeLabel(p, dahi)), ['200 g Pouch', '200 g Cup', '1 kg Pouch', '5 kg Pouch', '5 kg Bucket', '15 kg Bucket']);
+    final kadhi = sizesOf(all.firstWhere((p) => p.sku == '1022'), all);
+    expect(kadhi.map((p) => sizeLabel(p, kadhi)), ['200 g Pouch', '5 kg Pouch', '15 kg Bucket']);
+    // Lychee Dahi stays its own product; Paneer (one pack kind) keeps plain sizes
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1017'), all), isEmpty);
+    final paneer = sizesOf(all.firstWhere((p) => p.sku == '1005'), all);
+    expect(paneer.map((p) => sizeLabel(p, paneer)), ['200 g', '500 g', '1 kg']);
   });
 
   testWidgets('the product page shows the sizes and switches to the one tapped', (t) async {

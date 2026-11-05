@@ -101,6 +101,27 @@ class ProductImage extends StatelessWidget {
   }
 }
 
+/// The first item in the cart brings up the View cart bar, which takes the bottom of the screen: once it is
+/// there, the product just tapped is scrolled (only if it would be hidden, and only as far as needed) to sit
+/// just above the bar, so the customer never has to scroll back to it.
+void keepInView(BuildContext context) {
+  // two frames: the button turns into the - 1 + stepper and the bar appears, then both are laid out
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return;
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  });
+}
+
 /// Add to cart, which becomes a  -  1  +  stepper once the item is in the cart.
 /// [large] is the product page's solid "Add to cart".
 class AddButton extends ConsumerWidget {
@@ -128,6 +149,7 @@ class AddButton extends ConsumerWidget {
             onPressed: () {
               HapticFeedback.lightImpact();
               cart.add(product);
+              keepInView(context);
             },
             style: FilledButton.styleFrom(minimumSize: Size(w, h), shape: RoundedRectangleBorder(borderRadius: r), padding: EdgeInsets.zero),
             icon: const Icon(Icons.add_shopping_cart, size: 20),
@@ -140,6 +162,7 @@ class AddButton extends ConsumerWidget {
         onTap: () {
           HapticFeedback.lightImpact();
           cart.add(product);
+          keepInView(context);
         },
       );
     }
