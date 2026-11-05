@@ -84,7 +84,7 @@ class CatalogStore extends Notifier<CatalogData> {
     try {
       // both at once; banners are extra, so their failure never blocks the menu
       final bannersCall = api.fetchFresh('/banners', etag: state.banners.isEmpty ? null : prefs.getString(_bannersTagKey)).then<Object?>((v) => v, onError: (_) => null);
-      final menu = await api.fetchFresh('/catalog', etag: firstTime ? null : prefs.getString(_menuTagKey));
+      final menu = await api.fetchFresh('/catalog?all=1', etag: firstTime ? null : prefs.getString(_menuTagKey));
       var next = state;
       if (!menu.unchanged && menu.raw != null) {
         next = next.copyWith(catalog: Catalog.fromJson(jsonDecode(menu.raw!) as Map<String, dynamic>));

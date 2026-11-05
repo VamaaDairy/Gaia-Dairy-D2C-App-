@@ -53,6 +53,7 @@ class CartStore extends Notifier<Cart> {
   }
 
   void add(Product p) {
+    if (!p.available) return; // out of stock
     final lines = [...state.lines];
     final i = lines.indexWhere((l) => l.sku == p.sku);
     if (i >= 0) {
@@ -87,7 +88,8 @@ class CartStore extends Notifier<Cart> {
     final lines = <CartLine>[];
     for (final l in state.lines) {
       final p = bySku[l.sku];
-      if (p == null) {
+      if (p == null || !p.available) {
+        // no longer sold, or out of stock: taken out of the cart
         changed = true;
       } else if (p.price != l.price) {
         lines.add(CartLine(sku: p.sku, name: p.name, price: p.price, image: p.image, size: p.size, qty: l.qty));

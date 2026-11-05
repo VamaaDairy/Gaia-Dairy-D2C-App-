@@ -120,7 +120,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     var added = 0;
     for (final it in _order.items) {
       final p = menu.bySku(it.sku);
-      if (p == null) continue;
+      if (p == null || !p.available) continue; // gone or out of stock
       for (var n = 0; n < it.qty; n++) {
         cart.add(p);
       }
