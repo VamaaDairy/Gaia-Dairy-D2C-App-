@@ -165,33 +165,10 @@ class _GalleryState extends ConsumerState<_Gallery> {
   }
 }
 
-final _packWord = RegExp(r'\b(ceka pack|tetra pack|pouch|bucket|cup|jar|tin|box|tray|glass)\b', caseSensitive: false);
-
-/// The pack a product comes in, from its name: "Gaia Dahi Bucket" -> "Bucket"; null when the name has none.
-String? packOf(Product p) {
-  final m = _packWord.firstMatch(p.name);
-  if (m == null) return null;
-  return m.group(1)!.split(' ').map((w) => '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}').join(' ');
-}
-
-/// The product without its pack: Dahi Pouch, Dahi Bucket and Dahi Cup are all "gaia dahi".
-String _family(Product p) => p.name.replaceAll(_packWord, ' ').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
-
-/// What a size button says: the quantity, plus the pack when the product comes in more than one kind of pack
-/// ("5 kg Pouch" / "5 kg Bucket").
-String sizeLabel(Product p, List<Product> sizes) {
-  final mixed = sizes.map(packOf).toSet().length > 1;
-  final size = p.size?.trim() ?? '';
-  final pack = packOf(p);
-  if (!mixed || pack == null) return size.isNotEmpty ? size : (pack ?? p.name);
-  return size.isNotEmpty ? '$size $pack' : pack;
-}
-
-/// Every pack of [p] (same product and category, any pack: pouch, bucket, cup, jar ...) when there is more than
-/// one, smallest first; else empty.
+/// Every pack of [p] (same name and category) when there is more than one, smallest first; else empty.
 List<Product> sizesOf(Product p, List<Product> all) {
-  final key = _family(p);
-  final same = [for (final o in all) if (o.category == p.category && _family(o) == key) o];
+  final key = p.name.trim().toLowerCase();
+  final same = [for (final o in all) if (o.category == p.category && o.name.trim().toLowerCase() == key) o];
   if (same.length < 2) return const [];
   final at = {for (var i = 0; i < same.length; i++) same[i].sku: i};
   same.sort((a, b) {
@@ -251,7 +228,7 @@ class _Header extends StatelessWidget {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final o in sizes)
                 ChoiceChip(
-                  label: Text(sizeLabel(o, sizes)),
+                  label: Text(o.size?.isNotEmpty == true ? o.size! : o.name),
                   selected: o.sku == p.sku,
                   showCheckmark: false,
                   backgroundColor: Brand.page,
