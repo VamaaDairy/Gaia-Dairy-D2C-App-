@@ -39,9 +39,6 @@ definitions:
     - &tests
       name: Tests
       script: flutter test
-      # 3 tests in test/widget_test.dart already fail on main; reported here but not blocking yet.
-      # Remove this line once they pass.
-      ignore_failure: true
     - &build_aab
       name: Signed release bundle, versionCode one above Play
       script: |
