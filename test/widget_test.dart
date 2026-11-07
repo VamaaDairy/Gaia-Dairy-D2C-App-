@@ -35,6 +35,11 @@ void _tallPhone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// The profile saved on the phone, as the account store keeps it. Checkout reads name, number and address from here.
+Map<String, Object> _savedProfile({String name = 'Asha Verma', String address = 'Flat 4, Test Colony, Raipur'}) => {
+      'gaia_customer_v1': jsonEncode({'name': name, 'phone': '9876543210', 'address': address, 'pincode': '', 'lat': null, 'lng': null}),
+    };
+
 Product _p(String sku, double price) => Product(sku: sku, name: sku, category: 'c', subCategory: 's', mrp: price, price: price);
 
 void main() {
@@ -100,15 +105,21 @@ void main() {
 
   group('the whole order flow', () {
     testWidgets('browse, add, check out and see the placed order', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      // signed in, but no name or address on the profile yet
+      SharedPreferences.setMockInitialValues(_savedProfile(name: '', address: ''));
       final prefs = await SharedPreferences.getInstance();
 
       Map<String, dynamic>? sentBody;
+      Map<String, dynamic>? profileBody;
       final server = MockClient((req) async {
         final path = req.url.path;
         if (path == '/api/shop/catalog') return http.Response(jsonEncode(_catalog), 200, headers: {'content-type': 'application/json'});
         if (path == '/api/shop/geo/config') return http.Response(jsonEncode({'enabled': false}), 200, headers: {'content-type': 'application/json'});
         if (path == '/api/shop/banners') return http.Response(jsonEncode({'banners': []}), 200, headers: {'content-type': 'application/json'});
+        if (path.endsWith('/customer/me') && req.method == 'PATCH') {
+          profileBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'customer': {...profileBody!, 'phone': '9876543210'}}), 200, headers: {'content-type': 'application/json'});
+        }
         if (path == '/api/shop/orders' && req.method == 'POST') {
           sentBody = jsonDecode(req.body) as Map<String, dynamic>;
           return http.Response(
@@ -162,18 +173,29 @@ void main() {
       expect(find.text('Bill details'), findsOneWidget);
       expect(find.textContaining('more for free delivery'), findsOneWidget);
 
-      // checkout: an empty form is refused
+      // checkout without a name or address: placing opens the profile instead, and an empty one is refused
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
+      expect(find.text('Add your details'), findsOneWidget);
       await tester.tap(find.textContaining('Place order'));
       await tester.pumpAndSettle();
+      expect(find.text('Edit profile'), findsOneWidget);
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
       expect(find.text('Please enter your name'), findsOneWidget);
+      expect(find.text('Please enter your full delivery address'), findsOneWidget);
+      expect(profileBody, isNull);
       expect(sentBody, isNull);
 
-      // fill it in and place the order
+      // fill the profile in, save it, and back on checkout place the order
       await tester.enterText(find.widgetWithText(TextFormField, 'Your name'), 'Asha Verma');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Mobile number'), '98765 43210');
       await tester.enterText(find.widgetWithText(TextFormField, 'Full address'), 'Flat 4, Test Colony, Raipur');
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(profileBody!['name'], 'Asha Verma');
+      expect(find.text('Checkout'), findsOneWidget);
+      expect(find.text('Asha Verma'), findsOneWidget);
+      expect(sentBody, isNull); // saving the profile does not place the order by itself
       await tester.tap(find.textContaining('Place order'));
       await tester.pumpAndSettle();
 
@@ -192,7 +214,7 @@ void main() {
     });
 
     testWidgets('pay online: the order waits for its payment, the server confirms it with Easebuzz', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_savedProfile());
       final prefs = await SharedPreferences.getInstance();
       Map<String, dynamic> order(String status, String payment) => {
             'orderNo': 'GS-000043', 'accessKey': 'b' * 32, 'status': status, 'statusLabel': status, 'paymentMethod': 'online',
@@ -237,9 +259,7 @@ void main() {
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
       expect(find.text('Pay online'), findsOneWidget);
-      await tester.enterText(find.widgetWithText(TextFormField, 'Your name'), 'Asha Verma');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Mobile number'), '9876543210');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Full address'), 'Flat 4, Test Colony, Raipur');
+      expect(find.text('Flat 4, Test Colony, Raipur'), findsOneWidget); // from the saved profile
       await tester.tap(find.textContaining('Pay ₹'));
       await tester.pumpAndSettle();
 
@@ -251,7 +271,7 @@ void main() {
     });
 
     testWidgets('a server error is shown, and the order is kept in the cart', (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(_savedProfile());
       final prefs = await SharedPreferences.getInstance();
       final server = MockClient((req) async {
         if (req.url.path == '/api/shop/catalog') return http.Response(jsonEncode(_catalog), 200);
@@ -268,9 +288,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextFormField, 'Your name'), 'Asha Verma');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Mobile number'), '9876543210');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Full address'), 'Flat 4, Test Colony, Raipur');
+      expect(find.text('Flat 4, Test Colony, Raipur'), findsOneWidget); // from the saved profile
       await tester.tap(find.textContaining('Place order'));
       await tester.pumpAndSettle();
 
