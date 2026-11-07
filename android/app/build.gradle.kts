@@ -16,6 +16,14 @@ val keyProperties = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// On a build server (Codemagic sets CI=true) a release must never quietly fall back to the debug key:
+// Play would reject the upload. Codemagic writes key.properties from its stored keystore first.
+if (keyProperties.isEmpty && System.getenv("CI") == "true" &&
+    gradle.startParameter.taskNames.any { it.contains("Release") }
+) {
+    throw GradleException("android/key.properties is missing on CI: add the upload keystore in Codemagic")
+}
+
 android {
     namespace = "com.vamaadairy.gaia_shop"
     compileSdk = flutter.compileSdkVersion
