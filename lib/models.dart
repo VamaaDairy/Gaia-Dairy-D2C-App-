@@ -14,7 +14,11 @@ class Product {
     this.description,
     this.image,
     this.images = const [],
+    this.available = true,
   });
+
+  /// false: hidden or switched off in Product Master - shown greyed as out of stock, can't be bought.
+  final bool available;
 
   final String sku;
   final String name;
@@ -45,6 +49,7 @@ class Product {
       images: [for (final i in (j['images'] as List?) ?? const []) if (i is String && i.isNotEmpty) i],
       mrp: _num(j['mrp']),
       price: _num(j['price']),
+      available: j['available'] != false,
     );
   }
 }

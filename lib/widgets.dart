@@ -101,6 +101,62 @@ class ProductImage extends StatelessWidget {
   }
 }
 
+/// An out-of-stock product's photo: grey and faded, with a red diagonal OUT OF STOCK band across it.
+class OutOfStockPhoto extends StatelessWidget {
+  const OutOfStockPhoto({super.key, required this.available, required this.child, this.big = false});
+  final bool available;
+  final Widget child;
+
+  /// The product page's large photo: a bigger band.
+  final bool big;
+
+  static const _grey = <double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 1, 0,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    if (available) return child;
+    return ClipRect(
+      child: Stack(fit: StackFit.passthrough, children: [
+        Opacity(opacity: 0.45, child: ColorFiltered(colorFilter: const ColorFilter.matrix(_grey), child: child)),
+        Positioned.fill(
+          child: Center(
+            child: Transform.rotate(
+              angle: -0.5,
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: big ? 80 : 40, vertical: big ? 10 : 5),
+                  decoration: BoxDecoration(color: Brand.danger, boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))]),
+                  child: Text('OUT OF STOCK',
+                      style: TextStyle(fontFamily: appFont, color: Colors.white, fontWeight: FontWeight.w800, fontSize: big ? 22 : 12.5, letterSpacing: 1.2, height: 1.1)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The red "Out of stock" words in place of Add to cart / Subscribe.
+class OutOfStockLabel extends StatelessWidget {
+  const OutOfStockLabel({super.key, this.size = 14.5});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.remove_shopping_cart_outlined, size: size + 2, color: Brand.danger),
+        const SizedBox(width: 6),
+        Text('Out of stock', style: TextStyle(fontFamily: appFont, fontSize: size, fontWeight: FontWeight.w800, color: Brand.danger)),
+      ]);
+}
+
 /// The first item in the cart brings up the View cart bar, which takes the bottom of the screen: once it is
 /// there, the product just tapped is scrolled (only if it would be hidden, and only as far as needed) to sit
 /// just above the bar, so the customer never has to scroll back to it.
@@ -133,6 +189,9 @@ class AddButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!product.available) {
+      return SizedBox(width: width, height: large ? 50 : 40, child: Align(alignment: large ? Alignment.center : Alignment.centerLeft, child: OutOfStockLabel(size: large ? 16 : 14.5)));
+    }
     // only this product's quantity: the button rebuilds when it changes, not for every cart change
     final qty = ref.watch(cartProvider.select((c) => c.qtyOf(product.sku)));
     final cart = ref.read(cartProvider.notifier);
@@ -238,7 +297,7 @@ class SubscribeLink extends StatelessWidget {
   final bool chevron;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => !product.available ? const SizedBox.shrink() : InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SubscribeScreen(product: product))),
         child: Padding(
@@ -268,8 +327,10 @@ class PriceTag extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(rupees(p.price), style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: Brand.ink, height: 1.1)),
-        if (p.offPercent > 0) ...[
+        Text(rupees(p.price),
+            style: TextStyle(
+                fontSize: size, fontWeight: FontWeight.w800, color: p.available ? Brand.ink : Brand.faint, height: 1.1, decoration: p.available ? null : TextDecoration.lineThrough)),
+        if (p.offPercent > 0 && p.available) ...[
           const SizedBox(width: 6),
           Flexible(
             child: Text(rupees(p.mrp),
@@ -334,7 +395,7 @@ class ProductTile extends ConsumerWidget {
                         decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(14)),
                         clipBehavior: Clip.antiAlias,
                         padding: (p.image ?? '').startsWith('asset:') ? EdgeInsets.zero : const EdgeInsets.fromLTRB(10, 10, 10, 18),
-                        child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain)),
+                        child: Hero(tag: 'p-${p.sku}', child: OutOfStockPhoto(available: p.available, child: ProductImage(url: p.image, radius: 0, fit: BoxFit.contain))),
                       ),
                     ),
                     if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),
@@ -406,7 +467,7 @@ class SiteProductCard extends StatelessWidget {
           AspectRatio(
             aspectRatio: 1,
             child: Stack(children: [
-              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain, cream: cream))),
+              Positioned.fill(child: Hero(tag: 'p-${p.sku}', child: OutOfStockPhoto(available: p.available, child: ProductImage(url: p.image, radius: 14, fit: BoxFit.contain, cream: cream)))),
               if (p.offPercent > 0)
                 Positioned(
                   left: 8,
@@ -468,7 +529,7 @@ class ProductRowCard extends StatelessWidget {
                 Positioned.fill(
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: Hero(tag: 'p-${p.sku}', child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain, cream: true)),
+                    child: Hero(tag: 'p-${p.sku}', child: OutOfStockPhoto(available: p.available, child: ProductImage(url: p.image, radius: 12, fit: BoxFit.contain, cream: true))),
                   ),
                 ),
                 if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),

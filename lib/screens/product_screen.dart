@@ -64,13 +64,21 @@ class ProductScreen extends ConsumerWidget {
               color: Brand.page,
               boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
             ),
-            child: Row(
-              children: [
-                Expanded(child: _SubscribeButton(product: p)),
-                const SizedBox(width: 10),
-                Expanded(child: LayoutBuilder(builder: (_, box) => AddButton(product: p, large: true, width: box.maxWidth))),
-              ],
-            ),
+            child: !p.available
+                // out of stock: nothing to buy or subscribe to
+                ? Container(
+                    height: 50,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(border: Border.all(color: Brand.danger, width: 1.4), borderRadius: BorderRadius.circular(14)),
+                    child: const OutOfStockLabel(size: 16),
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: _SubscribeButton(product: p)),
+                      const SizedBox(width: 10),
+                      Expanded(child: LayoutBuilder(builder: (_, box) => AddButton(product: p, large: true, width: box.maxWidth))),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -121,7 +129,9 @@ class _GalleryState extends ConsumerState<_Gallery> {
                     itemCount: photos.length,
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (_, i) {
-                      final img = Padding(padding: const EdgeInsets.fromLTRB(0, 56, 0, 0), child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain));
+                      final img = Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 56, 0, 0),
+                          child: OutOfStockPhoto(available: p.available, big: true, child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain)));
                       return i == 0 ? Hero(tag: 'p-${p.sku}', child: img) : img;
                     },
                   ),
@@ -234,7 +244,14 @@ class _Header extends StatelessWidget {
                   backgroundColor: Brand.page,
                   selectedColor: Brand.accent,
                   side: BorderSide(color: o.sku == p.sku ? Brand.accent : Brand.line, width: 1.4),
-                  labelStyle: TextStyle(fontFamily: appFont, fontSize: 15, fontWeight: FontWeight.w700, color: o.sku == p.sku ? Colors.white : Brand.accent),
+                  labelStyle: TextStyle(
+                    fontFamily: appFont,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: o.sku == p.sku ? Colors.white : (o.available ? Brand.accent : Brand.faint),
+                    // an out-of-stock size is struck through (it can still be opened)
+                    decoration: o.available ? null : TextDecoration.lineThrough,
+                  ),
                   onSelected: (_) {
                     if (o.sku != p.sku) onSize?.call(o);
                   },
