@@ -17,7 +17,6 @@ import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
 import 'product_screen.dart';
 import 'products_screen.dart';
-import 'offer_screen.dart';
 import 'site_sections.dart';
 
 /// The app's frame: Home, Products, Calendar, Orders and Account, with the cart bar floating above the tabs
@@ -266,7 +265,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       if (!searching) ...[
         if (catalog.banners.isNotEmpty) SliverToBoxAdapter(child: BannerCarousel(banners: catalog.banners, fullBleed: true, onOpenCategory: widget.onOpenCategory)),
         SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: catalog.banners.isEmpty ? 0 : 18), child: const TrustBand())),
-        const SliverToBoxAdapter(child: OffersStrip()),
       ],
       if (!searching && catalog.categories.length > 1) ...[
         const SliverToBoxAdapter(child: SiteTitle('Shop By Category', subtitle: 'From Morning Chai To Evening Dessert')),

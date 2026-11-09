@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gaia_shop/api.dart';
 import 'package:gaia_shop/models.dart';
-import 'package:gaia_shop/screens/offer_screen.dart';
+import 'package:gaia_shop/offers.dart';
 import 'package:gaia_shop/store/cart.dart';
 import 'package:gaia_shop/store/catalog.dart';
 import 'package:gaia_shop/store/core.dart';
@@ -114,7 +114,7 @@ void main() {
     await t.pumpAndSettle(const Duration(milliseconds: 400));
     expect(ref.read(cartProvider).qtyOf('PAN'), 2);
     expect(find.text('Your cart'), findsOneWidget);
-    expect(find.text('FREE'), findsWidgets); // the free milk from the server's quote
+    expect(find.text('Free'), findsWidgets); // the free milk from the server's quote
 
     Navigator.of(t.element(find.text('Your cart'))).pop();
     await t.pumpAndSettle();
