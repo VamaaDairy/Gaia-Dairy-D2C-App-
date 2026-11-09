@@ -65,6 +65,23 @@ class CartStore extends Notifier<Cart> {
     _set(lines);
   }
 
+  /// Makes sure the cart holds at least [qty] of [p] (adds it, or tops it up); what is already there stays.
+  /// Used when an offer is tapped: the offer's product goes in, in the quantity the offer needs.
+  bool ensureQty(Product p, int qty) {
+    if (!p.available) return false;
+    final want = qty.clamp(1, maxPerItem);
+    final lines = [...state.lines];
+    final i = lines.indexWhere((l) => l.sku == p.sku);
+    if (i >= 0) {
+      if (lines[i].qty >= want) return true;
+      lines[i] = lines[i].withQty(want);
+    } else {
+      lines.add(CartLine(sku: p.sku, name: p.name, price: p.price, image: p.image, size: p.size, qty: want));
+    }
+    _set(lines);
+    return true;
+  }
+
   void setQty(String sku, int qty) {
     final lines = [...state.lines];
     final i = lines.indexWhere((l) => l.sku == sku);

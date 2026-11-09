@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'models.dart';
+import 'screens/offer_screen.dart';
 import 'screens/product_screen.dart';
 import 'store/catalog.dart';
 import 'theme.dart';
@@ -14,8 +15,11 @@ import 'widgets.dart';
 /// The swipeable strip at the top of the menu: posters and product spotlights,
 /// managed from the dashboard (Shop orders → Banners). Turns on its own every few seconds.
 class BannerCarousel extends StatefulWidget {
-  const BannerCarousel({super.key, required this.banners, this.fullBleed = false});
+  const BannerCarousel({super.key, required this.banners, this.fullBleed = false, this.onOpenCategory});
   final List<ShopBanner> banners;
+
+  /// A category banner opens that category (on the Products tab).
+  final ValueChanged<String>? onOpenCategory;
 
   /// Edge to edge with square corners: the moving backdrop along the top of the home page.
   final bool fullBleed;
@@ -83,7 +87,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
               onPageChanged: (i) => setState(() => _index = i),
               itemBuilder: (_, i) => Padding(
                 padding: EdgeInsets.symmetric(horizontal: widget.fullBleed ? 0 : 5),
-                child: _Slide(banner: banners[i], radius: widget.fullBleed ? 0 : 22),
+                child: _Slide(banner: banners[i], radius: widget.fullBleed ? 0 : 22, onOpenCategory: widget.onOpenCategory),
               ),
             ),
           ),
@@ -110,16 +114,26 @@ class _BannerCarouselState extends State<BannerCarousel> {
 }
 
 class _Slide extends ConsumerWidget {
-  const _Slide({required this.banner, this.radius = 22});
+  const _Slide({required this.banner, this.radius = 22, this.onOpenCategory});
   final ShopBanner banner;
   final double radius;
+  final ValueChanged<String>? onOpenCategory;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final b = banner;
     final product = b.sku == null ? null : ref.watch(catalogProvider.select((c) => c.bySku(b.sku!)));
+    final offer = b.offerId == null ? null : ref.watch(catalogProvider.select((c) => c.offerById(b.offerId!)));
+    final canOpen = offer != null || product != null || (b.category != null && onOpenCategory != null);
     void open() {
-      if (product != null) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: product)));
+      // an offer banner: its product goes into the cart with the offer on, and the cart opens
+      if (offer != null) {
+        claimOffer(context, ref, offer);
+      } else if (product != null) {
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProductScreen(product: product)));
+      } else if (b.category != null) {
+        onOpenCategory?.call(b.category!);
+      }
     }
 
     // an uploaded picture is shown whole, never cropped: any strip left over at the sides or top is
@@ -143,7 +157,7 @@ class _Slide extends ConsumerWidget {
         : _Card(banner: b, product: product);
 
     return GestureDetector(
-      onTap: product == null ? null : open,
+      onTap: canOpen ? open : null,
       child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: body),
     );
   }
@@ -179,6 +193,14 @@ class _Card extends StatelessWidget {
             child: Image.asset('assets/images/gaia-logo.png', fit: BoxFit.contain),
           ),
           const SizedBox(height: 10),
+        ],
+        if ((b.offerBadge ?? '').isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: Brand.veg, borderRadius: BorderRadius.circular(5)),
+            child: Text(b.offerBadge!, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+          ),
+          const SizedBox(height: 8),
         ],
         Text(b.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.12, fontWeight: FontWeight.w500, letterSpacing: -0.4)),
         if (b.subtitle != null && b.subtitle!.isNotEmpty) ...[

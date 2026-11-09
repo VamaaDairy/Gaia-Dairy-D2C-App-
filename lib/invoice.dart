@@ -70,7 +70,7 @@ class Invoice {
     final byItem = <String, InvoiceLine>{};
     for (final o in billed) {
       for (final i in o.items) {
-        final l = byItem.putIfAbsent('${i.sku}|${i.unitPrice}', () => InvoiceLine(name: i.name, unitPrice: i.unitPrice));
+        final l = byItem.putIfAbsent('${i.sku}|${i.unitPrice}|${i.free}', () => InvoiceLine(name: i.free ? '${i.name} (free - offer)' : i.name, unitPrice: i.unitPrice));
         l.qty += i.qty;
         l.amount += i.lineTotal;
       }
@@ -81,6 +81,7 @@ class Invoice {
   double _sum(Iterable<Order> list, double Function(Order) of) => list.fold(0.0, (s, o) => s + of(o));
   double get subtotal => _sum(billed, (o) => o.subtotal);
   double get deliveryFee => _sum(billed, (o) => o.deliveryFee);
+  double get discount => _sum(billed, (o) => o.discount);
   double get total => _sum(billed, (o) => o.total);
   double get paid => _sum(billed.where((o) => o.paymentStatus == 'paid'), (o) => o.total);
   double get due => total - paid;
@@ -316,6 +317,7 @@ pw.MultiPage _billPage(Invoice inv, InvoiceAssets a) {
             padding: const pw.EdgeInsets.only(right: 8),
             child: pw.Column(children: [
               total('Items total', invoiceMoney(inv.subtotal)),
+              if (inv.discount > 0) total('Offer discount', invoiceMoney(-inv.discount)),
               total('Delivery', invoiceMoney(inv.deliveryFee)),
               total('Total', invoiceMoney(inv.total), strong: true),
               total('Paid', invoiceMoney(inv.paid)),

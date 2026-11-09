@@ -304,14 +304,17 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(i.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
                       const SizedBox(height: 2),
-                      Text('${i.qty} × ${rupees(i.unitPrice)}', style: const TextStyle(color: Brand.muted, fontSize: 13)),
+                      Text(i.free ? '${i.qty} × free with an offer' : '${i.qty} × ${rupees(i.unitPrice)}', style: TextStyle(color: i.free ? Brand.veg : Brand.muted, fontSize: 13, fontWeight: i.free ? FontWeight.w700 : null)),
                     ]),
                   ),
-                  Text(rupees(i.lineTotal), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  i.free
+                      ? const Text('FREE', style: TextStyle(fontWeight: FontWeight.w900, color: Brand.veg))
+                      : LinePrice(total: i.lineTotal, discount: i.discount),
                 ]),
               ),
             const Padding(padding: EdgeInsets.fromLTRB(20, 10, 20, 6), child: Divider()),
             _kv('Item total', rupees(o.subtotal)),
+            if (o.discount > 0) _kv(o.couponCode != null ? 'Offer discount (${o.couponCode})' : 'Offer discount', '-${rupees(o.discount)}', good: true),
             _kv('Delivery fee', o.deliveryFee == 0 ? 'FREE' : rupees(o.deliveryFee), good: o.deliveryFee == 0),
             const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 6), child: Divider()),
             _kv('Grand total', rupees(o.total), bold: true),

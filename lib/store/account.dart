@@ -44,6 +44,9 @@ class AccountStore extends Notifier<Account> {
   Api get _api => ref.read(apiProvider);
   TokenVault get _vault => ref.read(vaultProvider);
   String? get _token => _vault.read(TokenVault.customer);
+
+  /// The sign-in token, for calls other stores make on the customer's behalf (the cart quote).
+  String? get token => _token;
   List<String> get _keys => ref.read(prefsProvider).getStringList(_keysKey) ?? const [];
 
   @override
@@ -176,12 +179,12 @@ class AccountStore extends Notifier<Account> {
 
   /// Places the order on the signed-in account. On success it is remembered, along with the
   /// delivery details for next time. Throws [ApiException] asking to sign in when there is no account.
-  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false}) async {
+  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false, String? code}) async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in or create an account to place your order.');
     final Order o;
     try {
-      o = await _api.placeOrder(token: t, customer: who, notes: notes, lines: lines, payOnline: payOnline);
+      o = await _api.placeOrder(token: t, customer: who, notes: notes, lines: lines, payOnline: payOnline, code: code);
     } on ApiException catch (e) {
       if (e.message.contains('sign in')) await _sessionEnded();
       rethrow;

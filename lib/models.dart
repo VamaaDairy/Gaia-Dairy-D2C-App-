@@ -127,13 +127,19 @@ class CartLine {
 }
 
 class OrderItem {
-  OrderItem({required this.sku, required this.name, required this.qty, required this.unitPrice, required this.lineTotal, this.image});
+  OrderItem({required this.sku, required this.name, required this.qty, required this.unitPrice, required this.lineTotal, this.image, this.discount = 0, this.free = false});
   final String sku;
   final String name;
   final String? image;
   final int qty;
   final double unitPrice;
   final double lineTotal;
+
+  /// Taken off this line by an offer (the order's [Order.discount] includes it).
+  final double discount;
+
+  /// Given free by an offer (price 0).
+  final bool free;
 
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
         sku: j['sku'] as String,
@@ -142,6 +148,8 @@ class OrderItem {
         qty: (j['qty'] as num).toInt(),
         unitPrice: _num(j['unitPrice']),
         lineTotal: _num(j['lineTotal']),
+        discount: _num(j['discount']),
+        free: j['free'] == true,
       );
 }
 
@@ -165,6 +173,9 @@ class Order {
     required this.deliveryFee,
     required this.total,
     required this.items,
+    this.discount = 0,
+    this.couponCode,
+    this.offers = const [],
     this.pincode,
     this.notes,
     this.id,
@@ -212,6 +223,11 @@ class Order {
   final double total;
   final List<OrderItem> items;
 
+  /// Taken off by offers (included in [total]); [couponCode] if one was used, and the offers' names.
+  final double discount;
+  final String? couponCode;
+  final List<String> offers;
+
   int get itemCount => items.fold(0, (s, i) => s + i.qty);
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -235,6 +251,9 @@ class Order {
         deliveryFee: _num(j['deliveryFee']),
         total: _num(j['total']),
         items: ((j['items'] as List?) ?? []).map((e) => OrderItem.fromJson(e as Map<String, dynamic>)).toList(),
+        discount: _num(j['discount']),
+        couponCode: j['couponCode'] as String?,
+        offers: [for (final o in (j['offers'] as List?) ?? const []) if (o is Map && o['title'] is String) o['title'] as String],
         id: (j['id'] as num?)?.toInt(),
         lat: (j['lat'] as num?)?.toDouble(),
         lng: (j['lng'] as num?)?.toDouble(),
@@ -370,7 +389,7 @@ class MapConfig {
 /// One slide of the home-screen carousel: an uploaded poster, or a designed card
 /// (title, subtitle, colour) that can point at a product.
 class ShopBanner {
-  const ShopBanner({required this.id, required this.title, required this.bgColor, this.subtitle, this.cta, this.sku, this.image});
+  const ShopBanner({required this.id, required this.title, required this.bgColor, this.subtitle, this.cta, this.sku, this.image, this.category, this.offerId, this.offerBadge});
 
   final int id;
   final String title;
@@ -379,6 +398,13 @@ class ShopBanner {
 
   /// Tapping opens this product; on a designed card its photo and price show too.
   final String? sku;
+
+  /// Tapping opens this category instead.
+  final String? category;
+
+  /// Tapping opens this offer (only while it runs); [offerBadge] shows on the card.
+  final int? offerId;
+  final String? offerBadge;
   final Color bgColor;
 
   /// Full URL of an uploaded poster. When set it fills the whole slide.
@@ -392,6 +418,9 @@ class ShopBanner {
       subtitle: j['subtitle'] as String?,
       cta: j['cta'] as String?,
       sku: j['sku'] as String?,
+      category: j['category'] as String?,
+      offerId: (j['offerId'] as num?)?.toInt(),
+      offerBadge: j['offerBadge'] as String?,
       bgColor: _hex(j['bgColor'] as String?),
       image: img == null ? null : (img.startsWith('http') ? img : '$base$img'),
     );
@@ -635,4 +664,204 @@ class AutopayCharge {
         failure: j['failure'] as String?,
         paidAt: j['paidAt'] == null ? null : DateTime.tryParse(j['paidAt'] as String)?.toLocal(),
       );
+}
+
+
+/// An offer from the Dashboard (Marketing > Offers). The server applies it to orders; the app shows it.
+class Offer {
+  const Offer({
+    required this.id,
+    required this.title,
+    required this.kind,
+    required this.appliesTo,
+    this.badge,
+    this.description,
+    this.skus = const [],
+    this.categories = const [],
+    this.percent,
+    this.amount,
+    this.maxDiscount,
+    this.buyQty,
+    this.freeSku,
+    this.freeQty,
+    this.minQty = 0,
+    this.minAmount = 0,
+    this.code,
+    this.firstOrderOnly = false,
+    this.endsAt,
+  });
+
+  final int id;
+  final String title;
+  final String? badge;
+  final String? description;
+
+  /// 'percent', 'flat' or 'free_item'
+  final String kind;
+
+  /// 'cart', 'products' or 'categories'
+  final String appliesTo;
+  final List<String> skus;
+  final List<String> categories;
+  final double? percent;
+  final double? amount;
+  final double? maxDiscount;
+  final int? buyQty;
+  final String? freeSku;
+  final int? freeQty;
+  final int minQty;
+  final double minAmount;
+
+  /// Applies only when the customer types it at checkout.
+  final String? code;
+  final bool firstOrderOnly;
+  final DateTime? endsAt;
+
+  bool get isFree => kind == 'free_item';
+
+  /// Does it apply to this product (for the ribbon on its photo)?
+  bool covers(Product p) {
+    if (appliesTo == 'products') return skus.contains(p.sku);
+    if (appliesTo == 'categories') return categories.any((c) => c.toLowerCase() == p.category.toLowerCase());
+    return false;
+  }
+
+  /// The short ribbon text: the Dashboard's badge, else made from the offer.
+  String get tag {
+    if ((badge ?? '').trim().isNotEmpty) return badge!.trim();
+    String n(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    switch (kind) {
+      case 'percent':
+        return '${n(percent ?? 0)}% OFF';
+      case 'flat':
+        return '\u20B9${n(amount ?? 0)} OFF';
+      default:
+        return appliesTo == 'cart' ? 'FREE GIFT' : 'BUY ${buyQty ?? 1} GET ${freeQty ?? 1}';
+    }
+  }
+
+  factory Offer.fromJson(Map<String, dynamic> j) => Offer(
+        id: (j['id'] as num).toInt(),
+        title: (j['title'] as String?) ?? '',
+        badge: j['badge'] as String?,
+        description: j['description'] as String?,
+        kind: (j['kind'] as String?) ?? 'percent',
+        appliesTo: (j['appliesTo'] as String?) ?? 'cart',
+        skus: [for (final s in (j['skus'] as List?) ?? const []) s.toString()],
+        categories: [for (final s in (j['categories'] as List?) ?? const []) s.toString()],
+        percent: (j['percent'] as num?)?.toDouble(),
+        amount: (j['amount'] as num?)?.toDouble(),
+        maxDiscount: (j['maxDiscount'] as num?)?.toDouble(),
+        buyQty: (j['buyQty'] as num?)?.toInt(),
+        freeSku: j['freeSku'] as String?,
+        freeQty: (j['freeQty'] as num?)?.toInt(),
+        minQty: (j['minQty'] as num?)?.toInt() ?? 0,
+        minAmount: _num(j['minAmount']),
+        code: j['code'] as String?,
+        firstOrderOnly: j['firstOrderOnly'] == true,
+        endsAt: j['endsAt'] is String ? DateTime.tryParse(j['endsAt'] as String)?.toLocal() : null,
+      );
+}
+
+/// A free item an offer adds to the cart.
+class FreeItem {
+  const FreeItem({required this.sku, required this.name, required this.qty, required this.worth, required this.offer, this.image});
+  final String sku;
+  final String name;
+  final String? image;
+  final int qty;
+
+  /// its normal price each
+  final double worth;
+  final String offer;
+
+  factory FreeItem.fromJson(Map<String, dynamic> j) => FreeItem(
+        sku: j['sku'] as String,
+        name: (j['name'] as String?) ?? '',
+        image: j['image'] as String?,
+        qty: (j['qty'] as num).toInt(),
+        worth: _num(j['worth']),
+        offer: (j['offer'] as String?) ?? '',
+      );
+}
+
+/// The cart as the server will price the order: offers, free items, delivery and the total.
+class CartQuote {
+  const CartQuote({
+    required this.subtotal,
+    required this.discount,
+    required this.itemsTotal,
+    required this.deliveryFee,
+    required this.total,
+    required this.savings,
+    this.lineDiscount = const {},
+    this.lineOffer = const {},
+    this.free = const [],
+    this.offers = const [],
+    this.cartOffer,
+    this.cartDiscount = 0,
+    this.code,
+    this.codeStatus = 'none',
+    this.codeMessage,
+    this.hints = const [],
+  });
+
+  final double subtotal;
+  final double discount;
+  final double itemsTotal;
+  final double deliveryFee;
+  final double total;
+
+  /// discount + what the free items are worth
+  final double savings;
+  final Map<String, double> lineDiscount;
+  final Map<String, String> lineOffer;
+  final List<FreeItem> free;
+
+  /// the names of the offers used, with what each took off
+  final List<({String title, double discount, int freeUnits})> offers;
+  final String? cartOffer;
+  final double cartDiscount;
+
+  /// The coupon code, once it works; [codeStatus] 'none' | 'applied' | 'invalid' | 'not_eligible'.
+  final String? code;
+  final String codeStatus;
+  final String? codeMessage;
+
+  /// "Add 1 more Paneer to get 1 Dahi free"
+  final List<String> hints;
+
+  double get itemDiscount => discount - cartDiscount;
+
+  factory CartQuote.fromJson(Map<String, dynamic> j) {
+    final disc = <String, double>{};
+    final off = <String, String>{};
+    for (final l in (j['lines'] as List?) ?? const []) {
+      final m = l as Map<String, dynamic>;
+      final d = _num(m['discount']);
+      if (d > 0) disc[m['sku'] as String] = d;
+      if (m['offer'] is String) off[m['sku'] as String] = m['offer'] as String;
+    }
+    return CartQuote(
+      subtotal: _num(j['subtotal']),
+      discount: _num(j['discount']),
+      itemsTotal: _num(j['itemsTotal']),
+      deliveryFee: _num(j['deliveryFee']),
+      total: _num(j['total']),
+      savings: _num(j['savings']),
+      lineDiscount: disc,
+      lineOffer: off,
+      free: [for (final f in (j['free'] as List?) ?? const []) FreeItem.fromJson(f as Map<String, dynamic>)],
+      offers: [
+        for (final o in (j['offers'] as List?) ?? const [])
+          (title: (o as Map)['title'] as String? ?? '', discount: _num(o['discount']), freeUnits: (o['freeUnits'] as num?)?.toInt() ?? 0),
+      ],
+      cartOffer: j['cartOffer'] as String?,
+      cartDiscount: _num(j['cartDiscount']),
+      code: j['code'] as String?,
+      codeStatus: (j['codeStatus'] as String?) ?? 'none',
+      codeMessage: j['codeMessage'] as String?,
+      hints: [for (final h in (j['hints'] as List?) ?? const []) h.toString()],
+    );
+  }
 }

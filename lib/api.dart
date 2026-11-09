@@ -53,6 +53,16 @@ class Api {
   List<ShopBanner> parseBanners(Map<String, dynamic> j) =>
       ((j['banners'] as List?) ?? []).map((e) => ShopBanner.fromJson(e as Map<String, dynamic>, base: _base)).toList();
 
+  List<Offer> parseOffers(Map<String, dynamic> j) => [for (final e in (j['offers'] as List?) ?? const []) Offer.fromJson(e as Map<String, dynamic>)];
+
+  /// The cart as the order will be priced: offers, free items, delivery, total. [token] (optional) lets the
+  /// server check the customer's own limits and first-order offers.
+  Future<CartQuote> quote(List<CartLine> lines, {String? code, String? token}) async => CartQuote.fromJson(await _send(() => _http.post(
+        _u('/cart/quote'),
+        headers: {..._json, if (token != null) 'authorization': 'Bearer $token'},
+        body: jsonEncode({'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty}], if (code != null && code.isNotEmpty) 'code': code}),
+      )));
+
   /// The home-screen carousel, highest priority first.
   Future<List<ShopBanner>> banners() async {
     final j = await _send(() => _http.get(_u('/banners')));
@@ -66,6 +76,7 @@ class Api {
     String? notes,
     required List<CartLine> lines,
     bool payOnline = false,
+    String? code,
   }) async {
     final body = jsonEncode({
       // online: the order waits for its payment (startPayment) before it reaches the team
@@ -79,6 +90,8 @@ class Api {
       'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
       // only what was chosen: the server looks the prices up itself
       'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty}],
+      // a coupon the customer applied; offers without a code are applied by the server by themselves
+      if (code != null && code.isNotEmpty) 'code': code,
     });
     return Order.fromJson(await _send(() => _http.post(_u('/orders'), headers: {..._json, 'authorization': 'Bearer $token'}, body: body)));
   }
