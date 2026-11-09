@@ -7,7 +7,6 @@ import '../store/cart.dart';
 import '../store/catalog.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'offer_screen.dart';
 import 'cart_screen.dart';
 import 'subscribe_screen.dart';
 
@@ -282,7 +281,6 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(p.offPercent > 0 ? 'MRP ${rupees(p.mrp)} · Inclusive of all taxes' : 'Inclusive of all taxes', style: const TextStyle(fontSize: 12, color: Brand.faint)),
-          ProductOffers(product: p),
         ],
       ),
     );

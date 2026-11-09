@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'models.dart';
-import 'screens/offer_screen.dart';
+import 'offers.dart';
 import 'screens/product_screen.dart';
 import 'store/catalog.dart';
 import 'theme.dart';
@@ -122,8 +122,13 @@ class _Slide extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final b = banner;
-    final product = b.sku == null ? null : ref.watch(catalogProvider.select((c) => c.bySku(b.sku!)));
     final offer = b.offerId == null ? null : ref.watch(catalogProvider.select((c) => c.offerById(b.offerId!)));
+    // an offer's banner shows the offer's product (the one a tap puts in the cart)
+    final product = b.sku != null
+        ? ref.watch(catalogProvider.select((c) => c.bySku(b.sku!)))
+        : offer == null
+            ? null
+            : ref.watch(catalogProvider.select((c) => c.productsOf(offer).where((p) => p.available).firstOrNull));
     final canOpen = offer != null || product != null || (b.category != null && onOpenCategory != null);
     void open() {
       // an offer banner: its product goes into the cart with the offer on, and the cart opens
@@ -197,8 +202,8 @@ class _Card extends StatelessWidget {
         if ((b.offerBadge ?? '').isNotEmpty) ...[
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: Brand.veg, borderRadius: BorderRadius.circular(5)),
-            child: Text(b.offerBadge!, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+            decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(6)),
+            child: Text(b.offerBadge!, style: const TextStyle(color: Brand.accent, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
           ),
           const SizedBox(height: 8),
         ],
