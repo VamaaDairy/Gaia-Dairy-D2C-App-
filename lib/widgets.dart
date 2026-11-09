@@ -8,6 +8,8 @@ import 'models.dart';
 import 'screens/cart_screen.dart';
 import 'screens/subscribe_screen.dart';
 import 'store/cart.dart';
+import 'store/catalog.dart';
+import 'store/quote.dart';
 import 'theme.dart';
 
 /// Turns the website photos' grey backdrop (233, 233, 233) into the page's cream (247, 245, 232).
@@ -97,6 +99,42 @@ class ProductImage extends StatelessWidget {
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(border: Border.all(color: Brand.line), borderRadius: BorderRadius.circular(radius)),
       child: clipped,
+    );
+  }
+}
+
+/// The green offer ribbon on a product's photo (Dashboard: Marketing > Offers): the best offer's badge,
+/// with "+1" when more than one applies. Nothing when no offer covers it or it is out of stock.
+class OfferRibbon extends ConsumerWidget {
+  const OfferRibbon({super.key, required this.product, this.big = false});
+  final Product product;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!product.available) return const SizedBox.shrink();
+    final offers = ref.watch(catalogProvider.select((c) => c.offersFor(product)));
+    if (offers.isEmpty) return const SizedBox.shrink();
+    final more = offers.length - 1;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: big ? 9 : 7, vertical: big ? 4 : 3),
+      decoration: const BoxDecoration(
+        color: Brand.veg,
+        borderRadius: BorderRadius.only(topRight: Radius.circular(8), bottomRight: Radius.circular(8)),
+        boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 4, offset: Offset(0, 1))],
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(offers.first.isFree ? Icons.card_giftcard_rounded : Icons.local_offer_rounded, size: big ? 13 : 11, color: Colors.white),
+        SizedBox(width: big ? 5 : 4),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: big ? 150 : 110),
+          child: Text(offers.first.tag,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontFamily: appFont, color: Colors.white, fontSize: big ? 11.5 : 10, fontWeight: FontWeight.w800, letterSpacing: 0.4, height: 1.1)),
+        ),
+        if (more > 0) Text(' +$more', style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: big ? 11 : 9.5, fontWeight: FontWeight.w700)),
+      ]),
     );
   }
 }
@@ -399,6 +437,7 @@ class ProductTile extends ConsumerWidget {
                       ),
                     ),
                     if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),
+                    Positioned(top: p.offPercent > 0 ? 28 : 6, left: -6, child: OfferRibbon(product: p)),
                     // ADD sits on the photo's corner so it is always in the same place
                     if (!addBelow) Positioned(right: 6, bottom: -14, child: AddButton(product: p)),
                   ],
@@ -478,6 +517,7 @@ class SiteProductCard extends StatelessWidget {
                     child: Text('${p.offPercent}% Off', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Brand.accent)),
                   ),
                 ),
+              Positioned(top: p.offPercent > 0 ? 38 : 10, left: 0, child: OfferRibbon(product: p, big: true)),
             ]),
           ),
           const SizedBox(height: 8),
@@ -533,6 +573,7 @@ class ProductRowCard extends StatelessWidget {
                   ),
                 ),
                 if (p.offPercent > 0) Positioned(top: 0, left: 0, child: OffBadge(percent: p.offPercent)),
+                Positioned(top: p.offPercent > 0 ? 30 : 8, left: 0, child: OfferRibbon(product: p)),
               ]),
             ),
             Expanded(
@@ -613,10 +654,21 @@ class BillDetails extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
-    Widget row(String l, Widget r) => Padding(
+    // the server's prices with every offer; the cart's own figures until it answers (or if it can't)
+    final q = currentQuote(ref);
+    final subtotal = q?.subtotal ?? cart.subtotal;
+    final delivery = q?.deliveryFee ?? cart.delivery;
+    final total = q?.total ?? cart.total;
+    final toFree = cart.rule.freeAbove > 0 && (q?.itemsTotal ?? cart.subtotal) < cart.rule.freeAbove ? cart.rule.freeAbove - (q?.itemsTotal ?? cart.subtotal) : 0.0;
+    Widget row(String l, Widget r, {Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(l, style: const TextStyle(color: Brand.muted)), r]),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Flexible(child: Text(l, style: TextStyle(color: color ?? Brand.muted))),
+            const SizedBox(width: 12),
+            r,
+          ]),
         );
+    const green = TextStyle(color: Brand.veg, fontWeight: FontWeight.w700);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(border: Border.all(color: Brand.line), borderRadius: BorderRadius.circular(16)),
@@ -625,31 +677,234 @@ class BillDetails extends ConsumerWidget {
         children: [
           const Text('Bill details', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           const SizedBox(height: 8),
-          row('Item total', Text(rupees(cart.subtotal))),
+          row('Item total', Text(rupees(subtotal))),
+          if (q != null && q.itemDiscount > 0.004) row('Offer discount', Text('-${rupees(q.itemDiscount)}', style: green), color: Brand.veg),
+          if (q != null && q.cartDiscount > 0.004)
+            row(q.code != null ? 'Coupon ${q.code}' : (q.cartOffer ?? 'Order discount'), Text('-${rupees(q.cartDiscount)}', style: green), color: Brand.veg),
+          if (q != null)
+            for (final f in q.free) row('${f.name} x ${f.qty}', const Text('FREE', style: green), color: Brand.veg),
           row(
-              'Delivery fee',
-              cart.delivery == 0
-                  ? const Text('FREE', style: TextStyle(color: Brand.veg, fontWeight: FontWeight.w700))
-                  : Text(rupees(cart.delivery)),
-            ),
+            'Delivery fee',
+            delivery == 0 ? const Text('FREE', style: green) : Text(rupees(delivery)),
+          ),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text('To pay', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              Text(rupees(cart.total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              Text(rupees(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             ],
           ),
-          if (cart.toFreeDelivery > 0)
+          if (q != null && q.savings > 0.004)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(color: const Color(0xFFE6F4EA), borderRadius: BorderRadius.circular(10)),
+              child: Row(children: [
+                const Icon(Icons.savings_outlined, size: 18, color: Brand.veg),
+                const SizedBox(width: 8),
+                Expanded(child: Text('You save ${rupees(q.savings)} on this order', style: const TextStyle(color: Brand.veg, fontSize: 13, fontWeight: FontWeight.w800))),
+              ]),
+            ),
+          if (toFree > 0)
             Container(
               margin: const EdgeInsets.only(top: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(color: Brand.accentTint, borderRadius: BorderRadius.circular(8)),
-              child: Text('Add items worth ${rupees(cart.toFreeDelivery)} more for free delivery',
+              child: Text('Add items worth ${rupees(toFree)} more for free delivery',
                   style: const TextStyle(color: Brand.accent, fontSize: 12, fontWeight: FontWeight.w600)),
             ),
         ],
       ),
     );
+  }
+}
+
+/// A line's price in the cart: struck through and lowered when an offer takes something off it.
+class LinePrice extends StatelessWidget {
+  const LinePrice({super.key, required this.total, this.discount = 0});
+  final double total;
+  final double discount;
+
+  @override
+  Widget build(BuildContext context) {
+    if (discount <= 0.004) return Text(rupees(total), style: const TextStyle(fontWeight: FontWeight.w600));
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(rupees(total), style: const TextStyle(fontSize: 12, color: Brand.muted, decoration: TextDecoration.lineThrough)),
+      const SizedBox(width: 5),
+      Text(rupees(total - discount), style: const TextStyle(fontWeight: FontWeight.w800, color: Brand.veg)),
+    ]);
+  }
+}
+
+/// "Buy 2 get 1 applied" under a cart line.
+class OfferApplied extends StatelessWidget {
+  const OfferApplied(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.local_offer_rounded, size: 12, color: Brand.veg),
+          const SizedBox(width: 4),
+          Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.veg, fontWeight: FontWeight.w700))),
+        ]),
+      );
+}
+
+/// A free item an offer adds: photo, name, which offer, and FREE (with what it is worth struck through).
+class FreeItemRow extends StatelessWidget {
+  const FreeItemRow(this.item, {super.key, this.size = 56});
+  final FreeItem item;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Stack(clipBehavior: Clip.none, children: [
+          ProductImage(url: item.image, size: size, radius: 12, fit: BoxFit.contain, outlined: true),
+          Positioned(
+            right: -4,
+            top: -4,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(color: Brand.veg, shape: BoxShape.circle),
+              child: const Icon(Icons.card_giftcard_rounded, size: 12, color: Colors.white),
+            ),
+          ),
+        ]),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${item.name}  x ${item.qty}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, height: 1.25)),
+            OfferApplied(item.offer),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: Brand.veg, borderRadius: BorderRadius.circular(6)),
+            child: const Text('FREE', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+          ),
+          if (item.worth > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(rupees(item.worth * item.qty), style: const TextStyle(fontSize: 12, color: Brand.muted, decoration: TextDecoration.lineThrough)),
+            ),
+        ]),
+      ]);
+}
+
+/// Offers for the cart: "add 1 more to get ..." nudges and the coupon code box.
+class CartOffers extends ConsumerStatefulWidget {
+  const CartOffers({super.key});
+
+  @override
+  ConsumerState<CartOffers> createState() => _CartOffersState();
+}
+
+class _CartOffersState extends ConsumerState<CartOffers> {
+  final _code = TextEditingController();
+  bool _open = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    FocusScope.of(context).unfocus();
+    if (_code.text.trim().isEmpty) return;
+    ref.read(couponProvider.notifier).apply(_code.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = currentQuote(ref);
+    final code = ref.watch(couponProvider);
+    final pending = ref.watch(quoteProvider).isLoading;
+    final hints = q?.hints ?? const <String>[];
+    final applied = code != null && q?.codeStatus == 'applied';
+    final failed = code != null && q != null && !pending && q.codeStatus != 'applied' && q.codeStatus != 'none';
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final h in hints)
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: const Color(0xFFFFF4DE), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFF3D9A4))),
+          child: Row(children: [
+            const Icon(Icons.local_offer_outlined, size: 18, color: Brand.warn),
+            const SizedBox(width: 8),
+            Expanded(child: Text(h, style: const TextStyle(color: Color(0xFF7A4A06), fontSize: 13, fontWeight: FontWeight.w700))),
+          ]),
+        ),
+      if (applied)
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          decoration: BoxDecoration(color: const Color(0xFFE6F4EA), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFB7DFC3))),
+          child: Row(children: [
+            const Icon(Icons.check_circle_rounded, size: 20, color: Brand.veg),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('$code applied', style: const TextStyle(fontWeight: FontWeight.w800, color: Brand.veg)),
+                if (q!.cartDiscount > 0) Text('${rupees(q.cartDiscount)} off this order', style: const TextStyle(fontSize: 12.5, color: Brand.veg)),
+              ]),
+            ),
+            TextButton(
+              onPressed: () {
+                _code.clear();
+                ref.read(couponProvider.notifier).remove();
+              },
+              child: const Text('Remove'),
+            ),
+          ]),
+        )
+      else if (_open || code != null)
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _code,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _apply(),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), LengthLimitingTextInputFormatter(20)],
+                decoration: InputDecoration(
+                  hintText: 'Coupon code',
+                  prefixIcon: const Icon(Icons.confirmation_number_outlined, size: 20),
+                  filled: true,
+                  fillColor: Brand.page,
+                  isDense: true,
+                  errorText: failed ? (q.codeMessage ?? 'This code cannot be used.') : null,
+                  errorMaxLines: 2,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: pending && code != null ? null : _apply,
+                // the theme's buttons are full width; next to the field it is just wide enough
+                style: FilledButton.styleFrom(minimumSize: const Size(88, 48)),
+                child: pending && code != null ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Apply'),
+              ),
+            ),
+          ]),
+        ])
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _open = true),
+            icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+            label: const Text('Have a coupon code?'),
+          ),
+        ),
+    ]);
   }
 }

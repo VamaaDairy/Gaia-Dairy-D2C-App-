@@ -7,6 +7,7 @@ import '../store/account.dart';
 import '../store/cart.dart';
 import '../store/catalog.dart';
 import '../store/map.dart';
+import '../store/quote.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -70,8 +71,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     setState(() => _placing = true);
     try {
       final online = _online && (ref.read(catalogProvider).catalog?.payOnline ?? false);
-      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online);
+      final code = ref.read(couponProvider);
+      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, code: code);
       cart.clear();
+      ref.read(couponProvider.notifier).remove();
       // the order exists, waiting for its money: pay now; if it does not go through, the order screen
       // offers to try again or to pay in cash
       if (online) {
@@ -104,7 +107,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final cartState = ref.watch(cartProvider);
-    final total = cartState.total;
+    final quote = currentQuote(ref);
+    final total = quote?.total ?? cartState.total;
     final count = cartState.count;
     final payOnline = ref.watch(catalogProvider.select((c) => c.catalog?.payOnline ?? false));
     final online = payOnline && _online;
@@ -148,7 +152,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             child: Column(children: [
               for (var i = 0; i < cartState.lines.length; i++) ...[
                 if (i > 0) const Divider(height: 1, color: Brand.line),
-                _OrderLine(cartState.lines[i]),
+                _OrderLine(cartState.lines[i], discount: quote?.lineDiscount[cartState.lines[i].sku] ?? 0, offer: quote?.lineOffer[cartState.lines[i].sku]),
+              ],
+              for (final f in quote?.free ?? const <FreeItem>[]) ...[
+                const Divider(height: 1, color: Brand.line),
+                Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: FreeItemRow(f, size: 44)),
               ],
             ]),
           ),
@@ -172,6 +180,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             onTap: () => setState(() => _online = false),
           ),
           const SizedBox(height: 18),
+          const CartOffers(),
+          const SizedBox(height: 12),
           const BillDetails(),
         ],
       ),
@@ -245,8 +255,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
 /// One cart line on the checkout summary: name and size, quantity, and what it comes to.
 class _OrderLine extends StatelessWidget {
-  const _OrderLine(this.line);
+  const _OrderLine(this.line, {this.discount = 0, this.offer});
   final CartLine line;
+  final double discount;
+  final String? offer;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -256,12 +268,13 @@ class _OrderLine extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(line.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
               if ((line.size ?? '').isNotEmpty) Text(line.size!, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+              if (offer != null) OfferApplied(offer!),
             ]),
           ),
           const SizedBox(width: 12),
           Text('× ${line.qty}', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
           const SizedBox(width: 14),
-          Text(rupees(line.total), style: const TextStyle(fontWeight: FontWeight.w800)),
+          LinePrice(total: line.total, discount: discount),
         ]),
       );
 }

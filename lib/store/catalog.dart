@@ -13,9 +13,29 @@ import 'core.dart';
 /// unchanged menu costs a few bytes (304) instead of the whole list. It is only fetched again
 /// when it is older than [staleAfter], or when the customer pulls to refresh.
 class CatalogData {
-  const CatalogData({this.catalog, this.banners = const [], this.loading = false, this.error, this.fetchedAt});
+  const CatalogData({this.catalog, this.banners = const [], this.offers = const [], this.loading = false, this.error, this.fetchedAt});
   final Catalog? catalog;
   final List<ShopBanner> banners;
+
+  /// The offers running now (Dashboard: Marketing > Offers), highest priority first.
+  final List<Offer> offers;
+
+  /// The offers that put a ribbon on this product (first = the one shown).
+  List<Offer> offersFor(Product p) => [for (final o in offers) if (o.covers(p)) o];
+
+  Offer? offerById(int id) {
+    for (final o in offers) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// The products an offer is about (on sale ones first); a whole-order offer: none.
+  List<Product> productsOf(Offer o) {
+    final l = [for (final p in products) if (o.covers(p)) p];
+    l.sort((a, b) => (a.available == b.available) ? 0 : (a.available ? -1 : 1));
+    return l;
+  }
 
   /// True only while there is nothing to show yet (first ever open); background refreshes don't set it.
   final bool loading;
@@ -33,9 +53,10 @@ class CatalogData {
     return null;
   }
 
-  CatalogData copyWith({Object? catalog = keep, List<ShopBanner>? banners, bool? loading, Object? error = keep, DateTime? fetchedAt}) => CatalogData(
+  CatalogData copyWith({Object? catalog = keep, List<ShopBanner>? banners, List<Offer>? offers, bool? loading, Object? error = keep, DateTime? fetchedAt}) => CatalogData(
         catalog: identical(catalog, keep) ? this.catalog : catalog as Catalog?,
         banners: banners ?? this.banners,
+        offers: offers ?? this.offers,
         loading: loading ?? this.loading,
         error: identical(error, keep) ? this.error : error as String?,
         fetchedAt: fetchedAt ?? this.fetchedAt,
@@ -50,6 +71,8 @@ class CatalogStore extends Notifier<CatalogData> {
   static const _menuTagKey = 'gaia_catalog_etag_v1';
   static const _bannersKey = 'gaia_banners_v1';
   static const _bannersTagKey = 'gaia_banners_etag_v1';
+  static const _offersKey = 'gaia_offers_v1';
+  static const _offersTagKey = 'gaia_offers_etag_v1';
 
   bool _busy = false;
 
@@ -59,6 +82,11 @@ class CatalogStore extends Notifier<CatalogData> {
     final prefs = ref.read(prefsProvider);
     Catalog? catalog;
     List<ShopBanner>? banners;
+    List<Offer>? offers;
+    try {
+      final raw = prefs.getString(_offersKey);
+      if (raw != null) offers = ref.read(apiProvider).parseOffers(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {}
     try {
       final raw = prefs.getString(_menuKey);
       if (raw != null) catalog = Catalog.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -67,7 +95,7 @@ class CatalogStore extends Notifier<CatalogData> {
       final raw = prefs.getString(_bannersKey);
       if (raw != null) banners = ref.read(apiProvider).parseBanners(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {}
-    return CatalogData(catalog: catalog, banners: banners ?? (catalog == null ? const [] : defaultBanners));
+    return CatalogData(catalog: catalog, banners: banners ?? (catalog == null ? const [] : defaultBanners), offers: offers ?? const []);
   }
 
   bool get _fresh => state.fetchedAt != null && DateTime.now().difference(state.fetchedAt!) < staleAfter;
@@ -84,6 +112,7 @@ class CatalogStore extends Notifier<CatalogData> {
     try {
       // both at once; banners are extra, so their failure never blocks the menu
       final bannersCall = api.fetchFresh('/banners', etag: state.banners.isEmpty ? null : prefs.getString(_bannersTagKey)).then<Object?>((v) => v, onError: (_) => null);
+      final offersCall = api.fetchFresh('/offers', etag: state.offers.isEmpty ? null : prefs.getString(_offersTagKey)).then<Object?>((v) => v, onError: (_) => null);
       final menu = await api.fetchFresh('/catalog?all=1', etag: firstTime ? null : prefs.getString(_menuTagKey));
       var next = state;
       if (!menu.unchanged && menu.raw != null) {
@@ -98,6 +127,14 @@ class CatalogStore extends Notifier<CatalogData> {
         if (b.etag != null) await prefs.setString(_bannersTagKey, b.etag!);
       } else if (b == null && next.banners.isEmpty) {
         next = next.copyWith(banners: defaultBanners); // older backend without banners
+      }
+      final o = await offersCall;
+      if (o is ({String? raw, String? etag, bool unchanged}) && !o.unchanged && o.raw != null) {
+        try {
+          next = next.copyWith(offers: api.parseOffers(jsonDecode(o.raw!) as Map<String, dynamic>));
+          await prefs.setString(_offersKey, o.raw!);
+          if (o.etag != null) await prefs.setString(_offersTagKey, o.etag!);
+        } catch (_) {}
       }
       state = next.copyWith(loading: false, error: null, fetchedAt: DateTime.now());
     } on ApiException catch (e) {

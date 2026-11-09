@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models.dart';
 import '../store/cart.dart';
 import '../store/catalog.dart';
+import '../store/quote.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'checkout_screen.dart';
@@ -40,6 +41,7 @@ class CartScreen extends ConsumerWidget {
     }
 
     final menu = ref.read(catalogProvider);
+    final q = currentQuote(ref);
     return Scaffold(
       appBar: AppBar(title: const Text('Your cart')),
       body: ListView(
@@ -64,6 +66,7 @@ class CartScreen extends ConsumerWidget {
                             children: [
                               Text(l.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, height: 1.25)),
                               if (l.size != null) Text(l.size!, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                              if (q?.lineOffer[l.sku] != null) OfferApplied(q!.lineOffer[l.sku]!),
                             ],
                           ),
                         ),
@@ -73,11 +76,18 @@ class CartScreen extends ConsumerWidget {
                           children: [
                             AddButton(product: menu.bySku(l.sku) ?? _asProduct(l)),
                             const SizedBox(height: 6),
-                            Text(rupees(l.total), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            LinePrice(total: l.total, discount: q?.lineDiscount[l.sku] ?? 0),
                           ],
                         ),
                       ],
                     ),
+                  ),
+                // what the offers add, free
+                for (final f in q?.free ?? const <FreeItem>[])
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
+                    child: FreeItemRow(f),
                   ),
               ],
             ),
@@ -88,6 +98,8 @@ class CartScreen extends ConsumerWidget {
               child: const Text('+ Add more items', style: TextStyle(color: Brand.accent, fontWeight: FontWeight.w700)),
             ),
           ),
+          const CartOffers(),
+          const SizedBox(height: 12),
           const BillDetails(),
         ],
       ),
@@ -102,7 +114,7 @@ class CartScreen extends ConsumerWidget {
               if (!await CustomerLoginScreen.ensure(context, reason: 'Sign in or create an account to place your order. Your cart is saved.')) return;
               nav.push(MaterialPageRoute<void>(builder: (_) => const CheckoutScreen()));
             },
-            child: Text('Proceed to checkout · ${rupees(cart.total)}'),
+            child: Text('Proceed to checkout · ${rupees(q?.total ?? cart.total)}'),
           ),
         ),
       ),

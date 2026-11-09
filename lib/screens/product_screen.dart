@@ -7,6 +7,7 @@ import '../store/cart.dart';
 import '../store/catalog.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'offer_screen.dart';
 import 'cart_screen.dart';
 import 'subscribe_screen.dart';
 
@@ -131,7 +132,10 @@ class _GalleryState extends ConsumerState<_Gallery> {
                     itemBuilder: (_, i) {
                       final img = Padding(
                           padding: const EdgeInsets.fromLTRB(0, 56, 0, 0),
-                          child: OutOfStockPhoto(available: p.available, big: true, child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain)));
+                          child: Stack(children: [
+                            Positioned.fill(child: OutOfStockPhoto(available: p.available, big: true, child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain))),
+                            Positioned(top: 4, left: 0, child: OfferRibbon(product: p, big: true)),
+                          ]));
                       return i == 0 ? Hero(tag: 'p-${p.sku}', child: img) : img;
                     },
                   ),
@@ -278,6 +282,7 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(p.offPercent > 0 ? 'MRP ${rupees(p.mrp)} · Inclusive of all taxes' : 'Inclusive of all taxes', style: const TextStyle(fontSize: 12, color: Brand.faint)),
+          ProductOffers(product: p),
         ],
       ),
     );
