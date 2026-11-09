@@ -139,7 +139,7 @@ class OfferRibbon extends ConsumerWidget {
   }
 }
 
-/// An out-of-stock product's photo: grey and faded, with a red diagonal OUT OF STOCK band across it.
+/// An out-of-stock product's photo: the photo exactly as it is, with a red diagonal OUT OF STOCK band across it.
 class OutOfStockPhoto extends StatelessWidget {
   const OutOfStockPhoto({super.key, required this.available, required this.child, this.big = false});
   final bool available;
@@ -148,19 +148,12 @@ class OutOfStockPhoto extends StatelessWidget {
   /// The product page's large photo: a bigger band.
   final bool big;
 
-  static const _grey = <double>[
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0, 0, 0, 1, 0,
-  ];
-
   @override
   Widget build(BuildContext context) {
     if (available) return child;
     return ClipRect(
       child: Stack(fit: StackFit.passthrough, children: [
-        Opacity(opacity: 0.45, child: ColorFiltered(colorFilter: const ColorFilter.matrix(_grey), child: child)),
+        child,
         Positioned.fill(
           child: Center(
             child: Transform.rotate(
