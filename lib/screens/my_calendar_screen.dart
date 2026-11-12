@@ -28,7 +28,8 @@ Future<bool> _try(BuildContext context, Future<void> Function() run) async {
 
 /// Pick a product to subscribe to.
 Future<void> pickProductToSubscribe(BuildContext context, WidgetRef ref) async {
-  final products = ref.read(catalogProvider).products;
+  // out of stock products cannot be subscribed to
+  final products = ref.read(catalogProvider).products.where((p) => p.available).toList();
   final p = await showModalBottomSheet<Product>(
     context: context,
     isScrollControlled: true,
@@ -547,7 +548,10 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
                           Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-                          if (s.paused) const Text('Paused', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.muted)),
+                          if (s.outOfStock)
+                            const Text('Out of stock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.danger))
+                          else if (s.paused)
+                            const Text('Paused', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.muted)),
                         ]),
                         const SizedBox(height: 3),
                         Text('${s.qty} × ${s.plan.describe}', style: const TextStyle(color: Brand.ink, fontSize: 13.5)),
@@ -556,6 +560,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                           'From ${niceDate(s.plan.start)}${s.plan.end != null ? ' to ${niceDate(s.plan.end!)}' : ''}',
                           style: const TextStyle(color: Brand.muted, fontSize: 12.5),
                         ),
+                        if (s.outOfStock) ...[
+                          const SizedBox(height: 4),
+                          const Text('Deliveries are on hold. They start again by themselves when it is back in stock.',
+                              style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
+                        ],
                       ]),
                     ),
                   ]),
