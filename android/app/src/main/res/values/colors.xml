@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- tint of the Gaia logo in the status bar and notifications -->
+    <color name="notification_color">#2F3992</color>
 </resources>
