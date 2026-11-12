@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -66,7 +67,7 @@ class Push {
 
       await _local.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings('@drawable/ic_notification'),
           iOS: DarwinInitializationSettings(),
         ),
         onDidReceiveNotificationResponse: (r) => _opened(r.payload),
@@ -109,7 +110,7 @@ class Push {
       title: n.title,
       body: n.body,
       notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(_channel.id, _channel.name, channelDescription: _channel.description, importance: Importance.high, priority: Priority.high),
+        android: AndroidNotificationDetails(_channel.id, _channel.name, channelDescription: _channel.description, importance: Importance.high, priority: Priority.high, icon: '@drawable/ic_notification', color: const Color(0xFF2F3992)),
         iOS: const DarwinNotificationDetails(),
       ),
       payload: m.data['orderKey'] as String?,
