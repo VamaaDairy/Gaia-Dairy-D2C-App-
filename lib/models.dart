@@ -501,7 +501,7 @@ class SubPlan {
 }
 
 class Subscription {
-  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size});
+  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false});
   final int id;
   final String sku;
   final String name;
@@ -515,6 +515,9 @@ class Subscription {
   final String status;
   bool get paused => status == 'paused';
 
+  /// The product is out of stock: no deliveries until it is back, then they start again by themselves.
+  final bool outOfStock;
+
   factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
         id: (j['id'] as num).toInt(),
         sku: j['sku'] as String,
@@ -524,6 +527,7 @@ class Subscription {
         size: j['size'] as String?,
         qty: (j['qty'] as num).toInt(),
         status: j['status'] as String,
+        outOfStock: j['outOfStock'] == true,
         plan: SubPlan(
           frequency: Frequency.of(j['frequency'] as String),
           start: parseYmd(j['startDate'] as String),
