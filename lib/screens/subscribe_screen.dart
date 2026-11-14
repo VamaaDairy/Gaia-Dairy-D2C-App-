@@ -396,7 +396,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              'Skip, change or pause any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
+              'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
               'Items may vary slightly in size and weight.',
               style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
             ),

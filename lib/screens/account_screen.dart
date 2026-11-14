@@ -145,7 +145,7 @@ class AccountScreen extends ConsumerWidget {
           heading('Your account'),
           _Row(icon: Icons.receipt_long_outlined, title: 'Your orders', subtitle: 'Track, see past orders, order again', onTap: () => _go(context, const OrdersScreen())),
           gap(),
-          _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Skip days, vacation, pause', onTap: () => _go(context, const MyCalendarScreen())),
+          _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Skip days, vacation', onTap: () => _go(context, const MyCalendarScreen())),
           if (showAutopay)
             _Row(
               icon: Icons.account_balance_outlined,
