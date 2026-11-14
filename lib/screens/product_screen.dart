@@ -30,7 +30,7 @@ class ProductScreen extends ConsumerWidget {
     final info = infoFor(p);
     final all = ref.watch(catalogProvider.select((c) => c.products));
     final sameRange = [for (final o in all) if (o.sku != p.sku && o.category == p.category) o];
-    // the same product in its other pack sizes (Malai Paneer 200 g / 500 g / 1 kg), smallest first
+    // the same product in its other sizes and packs (Malai Paneer 200 g / 500 g / 1 kg; Dahi cup, pouches, buckets), smallest first
     final sizes = sizesOf(p, all);
     // one or two from each other category, so the row shows the range rather than six ghees
     final seen = <String, int>{};
@@ -178,10 +178,24 @@ class _GalleryState extends ConsumerState<_Gallery> {
   }
 }
 
-/// Every pack of [p] (same name and category) when there is more than one, smallest first; else empty.
+// how a product is packed, as it appears in its name; "Gaia Dahi Pouch" and "Gaia Dahi Cup" are one family
+final _packing = RegExp(r'\b(tetra pack|ceka pack|cup|pouch|bucket|jar|tin|glass|box|tray|bottle|carton)\b', caseSensitive: false);
+
+/// The product without its packing: "Gaia Dahi Pouch" / "Gaia Dahi Bucket" -> "gaia dahi".
+String familyOf(String name) => name.toLowerCase().replaceAll(_packing, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// "Pouch", "Ceka Pack" ... from the name, or null when it does not say.
+String? packingOf(String name) {
+  final m = _packing.firstMatch(name);
+  if (m == null) return null;
+  return m.group(1)!.split(' ').map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase()).join(' ');
+}
+
+/// Every size and pack of [p]'s product (same family and category: Dahi cup, pouches and buckets; Ghee jars,
+/// Ceka pack and tin ...) when there is more than one, smallest first; else empty.
 List<Product> sizesOf(Product p, List<Product> all) {
-  final key = p.name.trim().toLowerCase();
-  final same = [for (final o in all) if (o.category == p.category && o.name.trim().toLowerCase() == key) o];
+  final key = familyOf(p.name);
+  final same = [for (final o in all) if (o.category == p.category && familyOf(o.name) == key) o];
   if (same.length < 2) return const [];
   final at = {for (var i = 0; i < same.length; i++) same[i].sku: i};
   same.sort((a, b) {
@@ -192,6 +206,16 @@ List<Product> sizesOf(Product p, List<Product> all) {
     return at[a.sku]!.compareTo(at[b.sku]!); // as the list orders them
   });
   return same;
+}
+
+/// The chip for [o] among [sizes]: its size, plus how it is packed when the family mixes packs ("200 g Cup",
+/// "200 g Pouch", "5 kg Bucket").
+String sizeLabel(Product o, List<Product> sizes) {
+  final packs = {for (final s in sizes) packingOf(s.name)};
+  final size = o.size?.isNotEmpty == true ? o.size! : null;
+  final pack = packs.length > 1 ? packingOf(o.name) : null;
+  if (size == null) return pack ?? o.name;
+  return pack == null ? size : '$size $pack';
 }
 
 /// "200 g" -> 200, "1 kg" -> 1000, "1 Ltr" -> 1000, "6 x 80 g" -> 480 (grams or millilitres); null when unclear.
@@ -241,7 +265,7 @@ class _Header extends StatelessWidget {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final o in sizes)
                 ChoiceChip(
-                  label: Text(o.size?.isNotEmpty == true ? o.size! : o.name),
+                  label: Text(sizeLabel(o, sizes)),
                   selected: o.sku == p.sku,
                   showCheckmark: false,
                   backgroundColor: Brand.page,
