@@ -572,8 +572,12 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                   Row(children: [
                     _Act(label: 'Quantity', onTap: () => _editQty(s)),
                     const SizedBox(width: 8),
-                    _Act(label: s.paused ? 'Resume' : 'Pause', onTap: () => _try(context, () => store.pause(s.id, !s.paused))),
-                    const SizedBox(width: 8),
+                    // no Pause: skipping days and Vacation cover a break, Stop ends it. A subscription paused
+                    // earlier can still be resumed.
+                    if (s.paused) ...[
+                      _Act(label: 'Resume', onTap: () => _try(context, () => store.pause(s.id, false))),
+                      const SizedBox(width: 8),
+                    ],
                     _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
                   ]),
                 ]),

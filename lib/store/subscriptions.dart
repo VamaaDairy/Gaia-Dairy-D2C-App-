@@ -88,6 +88,7 @@ class SubscriptionStore extends Notifier<SubState> {
         'everyN': plan.everyN,
         'endDate': plan.end == null ? null : ymd(plan.end!),
       }));
+  /// Only Resume is offered now (for a subscription paused before Pause was removed).
   Future<void> pause(int id, bool pause) => _change((t) => _api.updateSubscription(t, id, {'status': pause ? 'paused' : 'active'}));
   Future<void> cancel(int id) => _change((t) => _api.updateSubscription(t, id, {'status': 'cancelled'}));
 
