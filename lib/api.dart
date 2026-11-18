@@ -317,6 +317,13 @@ class Api {
     return RoutePath.fromJson(j);
   }
 
+  /// The customer's complaints and the problem types they can pick.
+  Future<Map<String, dynamic>> complaints(String token) => _send(() => _http.get(_u('/complaints'), headers: _bearer(token)));
+
+  /// Reports a problem with one of their orders; photos are base64 JPEGs.
+  Future<Map<String, dynamic>> raiseComplaint(String token, Map<String, Object?> body) => _send(() => _http
+      .post(_u('/complaints'), headers: _bearer(token), body: jsonEncode(body)));
+
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() call) async {
     final http.Response r;
     try {

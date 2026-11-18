@@ -87,5 +87,9 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Gaia Dairy uses the camera so you can add a photo when you report a problem with an order.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Gaia Dairy opens your photos so you can add one when you report a problem with an order.</string>
 </dict>
 </plist>
