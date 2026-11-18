@@ -37,7 +37,12 @@ String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(
 
 /// The Ola map with icon markers and an optional route line. Shows a quiet note instead when maps are not switched on.
 class GaiaMap extends ConsumerStatefulWidget {
-  const GaiaMap({super.key, required this.markers, this.route = const [], this.height = 220, this.radius = 16, this.follow, this.padding = const EdgeInsets.all(72)});
+  const GaiaMap({super.key, required this.markers, this.route = const [], this.height = 220, this.radius = 16, this.follow, this.padding = const EdgeInsets.all(72),
+    this.followHeading,
+    this.compassPosition = CompassViewPosition.topLeft,
+    this.compassMargin = const math.Point(12, 12),
+    this.onUserMove,
+  });
 
   final List<MapMarker> markers;
   final List<GeoPoint> route;
@@ -46,6 +51,16 @@ class GaiaMap extends ConsumerStatefulWidget {
 
   /// Turn-by-turn mode: keep the camera close on this point (the rider) instead of fitting everything.
   final GeoPoint? follow;
+
+  /// Direction of travel (degrees, 0 = north) while following: the map turns so the road ahead points up.
+  final double? followHeading;
+
+  /// Where the compass sits. It shows once the map is turned; tapping it points the map north again.
+  final CompassViewPosition compassPosition;
+  final math.Point<num> compassMargin;
+
+  /// Called when the person touches the map (e.g. to stop following them while they look around).
+  final VoidCallback? onUserMove;
 
   /// Room kept clear around everything when the camera fits the markers and route
   /// (e.g. more at the bottom when a panel covers the map).
@@ -64,6 +79,28 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
   Line? _line;
   final List<(MarkerKind, Symbol?, Circle?)> _marks = [];
   String _lastFit = '';
+
+  /// Last direction used while following, kept when the phone is standing still (no heading).
+  double _bearing = 0;
+
+  /// Following just ended: true when the person touched the map, so the camera stays where they put it.
+  bool _touched = false;
+  bool _wasFollowing = false;
+
+  /// Which way the map is turned right now (degrees clockwise from north).
+  double get _viewBearing => widget.follow != null ? _bearing : (_c?.cameraPosition?.bearing ?? 0);
+  double _drawnBearing = 0;
+
+  /// The map was turned by hand: turn the rider's arrow to match.
+  Future<void> _onCameraIdle() async {
+    final c = _c;
+    if (c == null || !_styleReady || (_viewBearing - _drawnBearing).abs() < 1) return;
+    _drawnBearing = _viewBearing;
+    for (var i = 0; i < _marks.length && i < widget.markers.length; i++) {
+      final m = widget.markers[i];
+      if (m.kind == MarkerKind.rider && _marks[i].$2 != null) await c.updateSymbol(_marks[i].$2!, _symbol(m));
+    }
+  }
 
   /// The customer moved or zoomed the map: leave the camera where they put it until they tap re-centre.
   bool _userMoved = false;
@@ -99,6 +136,7 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
     for (var i = 0; i < widget.route.length; i++) {
       if (old.route[i].lat != widget.route[i].lat || old.route[i].lng != widget.route[i].lng) return false;
     }
+    if (old.followHeading != widget.followHeading) return false;
     final f = old.follow, g = widget.follow;
     return (f == null && g == null) || (f != null && g != null && f.lat == g.lat && f.lng == g.lng);
   }
@@ -120,6 +158,8 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
     }
     _drawing = true;
     try {
+      if (widget.follow != null && widget.followHeading != null) _bearing = widget.followHeading!;
+      _drawnBearing = _viewBearing;
       // route
       final geo = [for (final p in widget.route) LatLng(p.lat, p.lng)];
       if (geo.length > 1) {
@@ -172,7 +212,8 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
         iconSize: 1,
         // the pin's tip sits on the spot; the rider badge is centred on them
         iconAnchor: m.kind == MarkerKind.home ? 'bottom' : 'center',
-        iconRotate: m.kind == MarkerKind.rider ? (m.heading ?? 0) : 0,
+        // symbols turn with the screen, not the map: take the map's own turn off so the arrow points down the road
+        iconRotate: m.kind == MarkerKind.rider ? ((m.heading ?? 0) - _viewBearing) % 360 : 0,
       );
 
   CircleOptions _circle(MapMarker m) => CircleOptions(
@@ -183,12 +224,24 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
         circleStrokeWidth: 3,
       );
 
-  Future<void> _camera(MapLibreMapController c) async {
+  Future<void> _camera(MapLibreMapController c, {bool force = false}) async {
     if (_userMoved) return;
     final f = widget.follow;
     if (f != null) {
-      await c.animateCamera(CameraUpdate.newLatLngZoom(LatLng(f.lat, f.lng), 15));
+      // navigation view: close in, tilted, the way the rider is going at the top of the screen
+      _wasFollowing = true;
+      _touched = false;
+      if (widget.followHeading != null) _bearing = widget.followHeading!;
+      await c.animateCamera(
+        CameraUpdate.newCameraPosition(CameraPosition(target: LatLng(f.lat, f.lng), zoom: 17, bearing: _bearing, tilt: 50)),
+        duration: const Duration(milliseconds: 900),
+      );
       return;
+    }
+    if (_wasFollowing) {
+      // following ended: show the whole trip again (flat, north up) unless they moved the map themselves
+      _wasFollowing = false;
+      if (!_touched) force = true;
     }
     final pts = [...widget.markers.map((m) => m.point), ...widget.route];
     if (pts.isEmpty) return;
@@ -201,7 +254,7 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
     }
     // only re-fit when what has to be in view really changed (not on every GPS tick)
     final key = [s, n, w, e].map((v) => v.toStringAsFixed(3)).join(',');
-    if (_fitted && key == _lastFit) return;
+    if (!force && _fitted && key == _lastFit) return;
     _fitted = true;
     _lastFit = key;
     // one spot, or the rider already at the door: the neighbourhood, not the street
@@ -234,18 +287,26 @@ class _GaiaMapState extends ConsumerState<GaiaMap> {
             : Stack(children: [
                 Positioned.fill(child: Listener(
                 // any touch on the map means the customer is looking around: stop re-fitting the camera
-                onPointerDown: (_) => _userMoved = true,
+                onPointerDown: (_) {
+                  _userMoved = true;
+                  _touched = true;
+                  widget.onUserMove?.call();
+                },
                 child: MapLibreMap(
                 styleString: map.styleUrl,
                 initialCameraPosition: CameraPosition(target: LatLng(first.lat, first.lng), zoom: 13),
                 // the map gets pinch, drag and double-tap itself, even inside a scrolling page
                 gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
                 minMaxZoomPreference: const MinMaxZoomPreference(5, 18),
-                compassEnabled: false,
+                compassEnabled: true,
+                  compassViewPosition: widget.compassPosition,
+                  compassViewMargins: widget.compassMargin,
                 // the attribution (i) sits above whatever card rests on the map's bottom edge
                 attributionButtonMargins: const math.Point(12, 72),
-                rotateGesturesEnabled: false,
-                tiltGesturesEnabled: false,
+                rotateGesturesEnabled: true,
+                  trackCameraPosition: true,
+                  onCameraIdle: _onCameraIdle,
+                tiltGesturesEnabled: true,
                 onMapCreated: (c) => _c = c,
                 onStyleLoadedCallback: () async {
                   final c = _c;
