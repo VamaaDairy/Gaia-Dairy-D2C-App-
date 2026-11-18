@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../complaints.dart';
 import '../config.dart';
 import '../store/account.dart';
 import '../store/autopay.dart';
+import '../store/complaints.dart';
 import '../store/subscriptions.dart';
 import '../theme.dart';
 import 'autopay_screen.dart';
@@ -144,6 +146,13 @@ class AccountScreen extends ConsumerWidget {
           band(),
           heading('Your account'),
           _Row(icon: Icons.receipt_long_outlined, title: 'Your orders', subtitle: 'Track, see past orders, order again', onTap: () => _go(context, const OrdersScreen())),
+          gap(),
+          _Row(
+            icon: Icons.support_agent_outlined,
+            title: 'Complaints & refunds',
+            subtitle: 'Follow a complaint and its refund',
+            onTap: () => _go(context, ComplaintsScreen(backend: ref.read(complaintsProvider), title: 'Complaints & refunds')),
+          ),
           gap(),
           _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Skip days, vacation', onTap: () => _go(context, const MyCalendarScreen())),
           if (showAutopay)

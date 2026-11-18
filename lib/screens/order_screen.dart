@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../complaints.dart';
 import '../gaia_map.dart';
 import '../invoice.dart';
 import '../models.dart';
 import '../store/account.dart';
 import '../store/cart.dart';
+import '../store/complaints.dart';
 import '../store/catalog.dart';
 import '../store/core.dart';
 import '../store/map.dart';
@@ -359,6 +361,22 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
               ),
             ),
             if (o.notes != null && o.notes!.trim().isNotEmpty) line('Note', Text(o.notes!, style: value)),
+            if (delivered && ref.watch(accountProvider).signedIn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => RaiseComplaintScreen(
+                      backend: ref.read(complaintsProvider),
+                      orderRef: o.orderNo,
+                      orderLabel: 'Order ${o.orderNo} · ${_day(o.createdAt)}',
+                      lines: [for (final i in o.items) ComplaintOrderLine(sku: i.sku, name: i.name, qty: i.qty)],
+                    ),
+                  )),
+                  icon: const Icon(Icons.support_agent_outlined, size: 20),
+                  label: const Text('Report a problem'),
+                ),
+              ),
             if (Invoice.isBilled(o))
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),

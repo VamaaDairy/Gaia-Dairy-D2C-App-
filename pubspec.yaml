@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  image_picker: ^1.1.2
   shared_preferences: ^2.3.2
   cached_network_image: ^3.4.1
   maplibre_gl: ^0.21.0
