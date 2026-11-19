@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'milk_loader.dart';
 import 'models.dart';
 import 'store/map.dart';
 import 'theme.dart';
@@ -373,7 +374,7 @@ class _Loading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Column(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5, color: Brand.accent)),
+        MilkLoader(size: 46),
         SizedBox(height: 10),
         Text('Loading map…', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
       ]);

@@ -8,6 +8,7 @@ import '../models.dart';
 import '../store/autopay.dart';
 import '../theme.dart';
 import '../ui.dart';
+import '../milk_loader.dart';
 
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -93,7 +94,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
     if (a == null) {
       body = s.error != null
           ? ListView(children: [const SizedBox(height: 80), EmptyState(icon: Icons.cloud_off_rounded, title: 'Could not load autopay', message: s.error, action: 'Try again', onAction: _load)])
-          : const Center(child: CircularProgressIndicator(color: Brand.accent));
+          : const Center(child: MilkLoader());
     } else {
       body = RefreshIndicator(
         color: Brand.accent,

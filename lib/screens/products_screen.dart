@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'product_screen.dart';
+import '../milk_loader.dart';
 
 /// The Products tab: categories down the left, the chosen category's products in a grid on the right.
 /// Search looks through every category.
@@ -91,7 +92,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
   Widget _body(CatalogData catalog, List<MenuCategory> categories, String? current, List<Product> shown, String term) {
     if (catalog.catalog == null) {
-      if (catalog.loading || catalog.error == null) return const Center(child: CircularProgressIndicator(color: Brand.accent));
+      if (catalog.loading || catalog.error == null) return const Center(child: MilkLoader());
       return Center(child: EmptyState(icon: Icons.wifi_off_rounded, title: 'No connection', message: catalog.error, action: 'Try again', onAction: widget.onRetry));
     }
     final gridW = MediaQuery.sizeOf(context).width - _railWidth - 1;

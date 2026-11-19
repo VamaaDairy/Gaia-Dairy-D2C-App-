@@ -139,6 +139,11 @@ class Api {
     return (j['resendAfter'] as num?)?.toInt() ?? 30;
   }
 
+  /// Confirms the SMS code right away, before a PIN is chosen (the step that sets the PIN uses it up).
+  Future<void> checkOtp(String phone, String otp, {required bool reset}) async {
+    await _send(() => _http.post(_u('/customer/otp/check'), headers: _json, body: jsonEncode({'phone': phone, 'otp': otp, 'purpose': reset ? 'reset' : 'signup'})));
+  }
+
   /// Sets a new PIN once the SMS [otp] checks out; signs in on this phone and every other phone is signed out.
   Future<({String token, Customer customer})> customerResetPin(String phone, String otp, String pin) async {
     final j = await _send(() => _http.post(_u('/customer/reset-pin'), headers: _json, body: jsonEncode({'phone': phone, 'otp': otp, 'pin': pin})));

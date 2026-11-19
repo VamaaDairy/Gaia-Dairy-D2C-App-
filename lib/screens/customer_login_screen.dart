@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
-import '../code_boxes.dart';
 import '../pin_pad.dart';
 import '../store/account.dart';
 import '../store/biometric.dart';
@@ -170,12 +169,41 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     }
   }
 
-  /// The SMS code is checked by the server together with the PIN, at the end: now choose the PIN.
-  void _codeEntered(String code) {
+  /// The SMS code is checked as soon as all six digits are in: the number is confirmed before a PIN is asked for
+  /// (the step that sets the PIN uses the code up).
+  Future<void> _codeEntered(String code) async {
     FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(accountProvider.notifier).checkOtp(_digits, code, reset: _mode == _Mode.reset);
+    } on ApiException catch (e) {
+      HapticFeedback.heavyImpact();
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _otp.clear();
+          _wrongOtp = true;
+          _error = e.message;
+        });
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Something went wrong. Please try again.';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
     _pin.clear();
     _pin2.clear();
     setState(() {
+      _busy = false;
       _step = _Step.createPin;
       _error = null;
       _pinMismatch = false;
@@ -533,13 +561,15 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         SizedBox(height: _tiny ? 0 : _compact ? 10 : 20),
         _title('Enter the code', 'We texted a 6-digit code to +91 $_digits. It works for 10 minutes.'),
       ],
-      display: CodeBoxes(controller: _otp, length: 6, otp: true, systemKeyboard: false, hasError: _wrongOtp),
+      // one circle per digit, as the PIN's
+      display: CodeCircles(value: _otp.text, error: _wrongOtp),
       value: _otp.text,
       length: 6,
       onChanged: (v) {
         setState(() {
           _otp.text = v;
           _wrongOtp = false;
+          _error = null;
         });
         if (v.length == 6) _codeEntered(v);
       },

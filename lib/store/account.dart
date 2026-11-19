@@ -71,6 +71,9 @@ class AccountStore extends Notifier<Account> {
   /// Returns the seconds until another code may be asked for.
   Future<int> sendOtp(String phone, {required bool reset}) => _api.sendOtp(phone, reset: reset);
 
+  /// Confirms the SMS code before a PIN is chosen; the step that sets the PIN uses it up.
+  Future<void> checkOtp(String phone, String otp, {required bool reset}) => _api.checkOtp(phone, otp, reset: reset);
+
   /// Forgotten PIN: the SMS [otp] proves the number, [pin] becomes the new PIN and this phone is signed in.
   /// Any fingerprint sign-in saved with the old PIN stops working, so it is cleared.
   Future<void> resetPin(String phone, String otp, String pin) async {
