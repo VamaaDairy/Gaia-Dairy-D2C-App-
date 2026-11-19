@@ -10,6 +10,7 @@ import '../store/subscriptions.dart';
 import '../theme.dart';
 import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
+import 'delivery_spot_photo_screen.dart';
 import 'edit_profile_screen.dart';
 import 'invoice_screen.dart';
 import 'my_calendar_screen.dart';
@@ -176,6 +177,13 @@ class AccountScreen extends ConsumerWidget {
               title: 'Delivery address',
               subtitle: c.address.isEmpty ? 'Add the address we deliver to' : c.address,
               onTap: () => _go(context, const EditProfileScreen()),
+            ),
+            gap(),
+            _Row(
+              icon: Icons.add_a_photo_outlined,
+              title: 'Delivery spot photos',
+              subtitle: 'Add a photo of your gate or door (optional)',
+              onTap: () => _go(context, const DeliverySpotPhotoScreen()),
             ),
             if (ref.read(accountProvider.notifier).biometricSaved) ...[
               gap(),

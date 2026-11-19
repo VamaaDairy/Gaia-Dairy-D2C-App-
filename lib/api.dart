@@ -190,6 +190,19 @@ class Api {
     } catch (_) {}
   }
 
+  /// The signed-in customer's photos of the delivery spot, newest first: each { id, at, url }.
+  Future<List<Map<String, dynamic>>> deliverySpotPhotos(String token) async =>
+      ((await _send(() => _http.get(_u('/customer/photo'), headers: _bearer(token))))['photos'] as List? ?? const []).cast<Map<String, dynamic>>();
+
+  /// Adds a photo of the delivery spot (base64 JPEG). Kept on Gaia's server in the customer's own folder.
+  Future<void> addDeliverySpotPhoto(String token, String base64Jpeg) async {
+    await _send(() => _http.post(_u('/customer/photo'), headers: _bearer(token), body: jsonEncode({'image': base64Jpeg})).timeout(const Duration(seconds: 60)));
+  }
+
+  /// Full URL of a backend path, e.g. a photo, and the headers to open it with.
+  String absoluteUrl(String path) => '$_base$path';
+  Map<String, String> authHeaders(String token) => {'authorization': 'Bearer $token'};
+
   Map<String, String> _bearer(String token) => {..._json, 'authorization': 'Bearer $token'};
 
   /// Raw JSON (kept on the phone as-is) for [days] days from [from].
