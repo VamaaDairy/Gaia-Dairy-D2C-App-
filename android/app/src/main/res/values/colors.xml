@@ -3,4 +3,6 @@
     <color name="ic_launcher_background">#FFFFFF</color>
     <!-- tint of the Gaia logo in the status bar and notifications -->
     <color name="notification_color">#2F3992</color>
+    <!-- Gaia cream: the launch screen and the window behind the app -->
+    <color name="launch_cream">#F7F5E8</color>
 </resources>

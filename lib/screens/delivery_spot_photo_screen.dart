@@ -8,6 +8,7 @@ import '../api.dart';
 import '../store/core.dart';
 import '../theme.dart';
 import '../ui.dart';
+import '../milk_loader.dart';
 
 /// Account > Delivery spot photos: the customer's own photos of the gate, door or building (optional), so the delivery
 /// partner finds the place. Each one is kept on Gaia's server in the customer's folder.
@@ -104,7 +105,7 @@ class _DeliverySpotPhotoScreenState extends ConsumerState<DeliverySpotPhotoScree
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
           const SizedBox(height: 14),
           if (photos == null && _error == null)
-            const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
+            const Padding(padding: EdgeInsets.all(40), child: Center(child: MilkLoader()))
           else if (photos != null && photos.isEmpty)
             const EmptyState(icon: Icons.home_outlined, title: 'No photo yet', message: 'Tap Add photo to take one of your gate or door.')
           else if (photos != null)

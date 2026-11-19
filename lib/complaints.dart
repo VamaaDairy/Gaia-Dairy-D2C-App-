@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'theme.dart';
+import 'milk_loader.dart';
 
 /// Complaints about an order: raise one (what went wrong, which items, a note and up to 3 photos), see every
 /// complaint and follow each one to the end - received, being checked, the decision, the refund or credit note,
@@ -480,7 +481,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         color: Brand.accent,
         onRefresh: _load,
         child: _page == null && _error == null
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: MilkLoader())
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [

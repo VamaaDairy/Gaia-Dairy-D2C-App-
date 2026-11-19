@@ -9,6 +9,7 @@ import '../invoice.dart';
 import '../store/account.dart';
 import '../theme.dart';
 import '../ui.dart';
+import '../milk_loader.dart';
 
 /// Account > Invoices: pick any dates (up to a year) and get every order in them as one PDF invoice.
 class InvoiceScreen extends ConsumerStatefulWidget {
@@ -149,7 +150,7 @@ class InvoicePreviewScreen extends StatelessWidget {
           canChangeOrientation: false,
           canChangePageFormat: false,
           canDebug: false,
-          loadingWidget: const Center(child: CircularProgressIndicator(color: Brand.accent)),
+          loadingWidget: const Center(child: MilkLoader()),
           onError: (_, __) => const Center(child: Text('Could not make the invoice. Please try again.')),
         ),
       );
