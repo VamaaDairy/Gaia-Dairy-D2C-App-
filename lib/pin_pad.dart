@@ -30,6 +30,44 @@ class PinDots extends StatelessWidget {
   }
 }
 
+/// One circle per digit of an SMS code: the typed digit shows inside its circle, the next one to fill is ringed.
+/// [error] turns them red.
+class CodeCircles extends StatelessWidget {
+  const CodeCircles({super.key, required this.value, this.length = 6, this.error = false});
+
+  final String value;
+  final int length;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      // as big as fits: 6 circles with gaps across the width, never larger than 52
+      final size = ((c.maxWidth - (length - 1) * 10) / length).clamp(36.0, 52.0);
+      return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < length; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            margin: EdgeInsets.only(right: i == length - 1 ? 0 : 10),
+            width: size,
+            height: size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < value.length ? (error ? Brand.danger.withValues(alpha: 0.08) : Brand.accentTint) : Brand.page,
+              border: Border.all(
+                color: error ? Brand.danger : i < value.length || i == value.length ? Brand.accent : Brand.line,
+                width: i == value.length && !error ? 2.5 : 2,
+              ),
+            ),
+            child: Text(i < value.length ? value[i] : '',
+                style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.w800, color: error ? Brand.danger : Brand.ink)),
+          ),
+      ]);
+    });
+  }
+}
+
 /// Our own on-screen number pad for choosing a PIN: always on screen (no system keyboard to pop up and
 /// cover the page), big thumb-sized keys, a tick of haptic feedback on each press.
 class PinPad extends StatelessWidget {
