@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Gaia's loading mark: a glass milk bottle in the brand's navy that turns round while the milk in it rises and falls.
-/// Use it wherever a page waits for its data; small spinners stay inside buttons.
+/// Gaia's loading mark: a tall, clear glass milk bottle full of milk, no cap, spinning flat and fast like the bottle in
+/// truth or dare. Use it wherever a page waits for its data; small spinners stay inside buttons.
 class MilkLoader extends StatefulWidget {
   const MilkLoader({super.key, this.size = 64, this.message});
 
-  /// The bottle's height.
+  /// The bottle's length. The loader takes a square this size, so it spins without moving anything around it.
   final double size;
 
   /// A line under the bottle, e.g. "Loading your orders".
@@ -20,7 +20,8 @@ class MilkLoader extends StatefulWidget {
 }
 
 class _MilkLoaderState extends State<MilkLoader> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
+  // a full turn every 0.6 s: a quick, steady spin
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 600))..repeat();
 
   @override
   void dispose() {
@@ -30,25 +31,14 @@ class _MilkLoaderState extends State<MilkLoader> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final bottle = AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) {
-        final t = _c.value;
-        // one full turn a cycle, slow at the front and back so the bottle reads as a bottle
-        final turn = Curves.easeInOutCubic.transform(t) * 2 * math.pi;
-        return Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.0015)
-            ..rotateY(turn),
-          child: CustomPaint(size: Size(widget.size * 0.56, widget.size), painter: MilkBottlePainter(t)),
-        );
-      },
-    );
     return Semantics(
       label: widget.message ?? 'Loading',
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        RepaintBoundary(child: bottle),
+        SizedBox.square(
+          dimension: widget.size,
+          // the bottle is drawn once; only its turn changes
+          child: RotationTransition(turns: _c, child: const RepaintBoundary(child: CustomPaint(painter: MilkBottlePainter()))),
+        ),
         if (widget.message != null) ...[
           const SizedBox(height: 14),
           Text(widget.message!, textAlign: TextAlign.center, style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600, fontSize: 13.5)),
@@ -58,79 +48,94 @@ class _MilkLoaderState extends State<MilkLoader> with SingleTickerProviderStateM
   }
 }
 
-/// The bottle at moment [t] (0 to 1) of the loop: navy cap and outline, light glass, white milk with a wave on top
-/// that rises and falls, a navy label band and a highlight on the glass.
+/// A classic tall glass milk bottle, upright in the middle of the square, all clear glass (no cap, just the glass rim
+/// at the mouth): a cool edge and shine, and white milk up to the shoulders, shaded so the bottle reads round.
 class MilkBottlePainter extends CustomPainter {
-  MilkBottlePainter(this.t);
-  final double t;
+  const MilkBottlePainter();
 
   @override
   void paint(Canvas canvas, Size s) {
-    final w = s.width, h = s.height, cx = w / 2;
-    final capH = h * 0.12, neckW = w * 0.48, neckBottom = capH + h * 0.13, bodyTop = neckBottom + h * 0.10;
-    final stroke = math.max(2.0, w * 0.075);
-    final r = w * 0.2;
-    final bottle = Path()
-      ..moveTo(cx - neckW / 2, capH)
-      ..lineTo(cx - neckW / 2, neckBottom)
+    final h = s.height * 0.96, w = h * 0.34; // tall and slim
+    canvas.save();
+    canvas.translate((s.width - w) / 2, (s.height - h) / 2);
+
+    // no cap: the bottle starts at the glass rim of its mouth
+    const capH = 0.0;
+    final lipH = h * 0.05, neckBottom = h * 0.28, bodyTop = h * 0.44;
+    final cx = w / 2, neckW = w * 0.56, lipW = w * 0.68, r = w * 0.17;
+    final glass = Path()
+      ..moveTo(cx - lipW / 2, capH)
+      ..lineTo(cx - lipW / 2, capH + lipH)
+      ..lineTo(cx - neckW / 2, capH + lipH + h * 0.012)
+      ..lineTo(cx - neckW / 2 - w * 0.02, neckBottom)
       // the shoulder, out to the body
-      ..cubicTo(cx - neckW / 2, neckBottom + h * 0.05, 0, bodyTop - h * 0.05, 0, bodyTop + h * 0.02)
+      ..cubicTo(cx - neckW / 2 - w * 0.03, neckBottom + h * 0.09, 0, bodyTop - h * 0.07, 0, bodyTop)
       ..lineTo(0, h - r)
       ..quadraticBezierTo(0, h, r, h)
       ..lineTo(w - r, h)
       ..quadraticBezierTo(w, h, w, h - r)
-      ..lineTo(w, bodyTop + h * 0.02)
-      ..cubicTo(w, bodyTop - h * 0.05, cx + neckW / 2, neckBottom + h * 0.05, cx + neckW / 2, neckBottom)
-      ..lineTo(cx + neckW / 2, capH)
+      ..lineTo(w, bodyTop)
+      ..cubicTo(w, bodyTop - h * 0.07, cx + neckW / 2 + w * 0.03, neckBottom + h * 0.09, cx + neckW / 2 + w * 0.02, neckBottom)
+      ..lineTo(cx + neckW / 2, capH + lipH + h * 0.012)
+      ..lineTo(cx + lipW / 2, capH + lipH)
+      ..lineTo(cx + lipW / 2, capH)
       ..close();
 
+    // a soft shadow on the table, all round so it looks the same at every turn
+    canvas.drawPath(glass, Paint()
+      ..color = const Color(0x26000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.14));
+    // the clear glass
+    canvas.drawPath(glass, Paint()..color = Colors.white.withValues(alpha: 0.5));
+
+    // the milk, up to the shoulders, shaded across so the bottle reads round
+    final g = w * 0.075; // the glass's thickness
+    final milkTop = neckBottom + (bodyTop - neckBottom) * 0.35;
     canvas.save();
-    canvas.clipPath(bottle);
-    // the glass
-    canvas.drawRect(Offset.zero & s, Paint()..color = Brand.accentTint);
-    // the milk: between a third and four fifths full, with a gentle wave on top
-    final level = 0.33 + 0.47 * (0.5 - 0.5 * math.cos(t * 2 * math.pi));
-    final top = h - (h - capH) * level;
-    final milk = Path()..moveTo(0, h);
-    for (var i = 0; i <= 16; i++) {
-      final x = w * i / 16;
-      milk.lineTo(x, top + math.sin(x / w * 2 * math.pi + t * 4 * math.pi) * h * 0.022);
-    }
-    milk
-      ..lineTo(w, h)
-      ..close();
-    canvas.drawPath(milk, Paint()..color = Colors.white);
-    // the label band
-    final bandTop = bodyTop + (h - bodyTop) * 0.34;
-    canvas.drawRect(Rect.fromLTWH(0, bandTop, w, (h - bodyTop) * 0.22), Paint()..color = Brand.accent);
-    canvas.drawRect(Rect.fromLTWH(0, bandTop + (h - bodyTop) * 0.095, w, math.max(1, h * 0.012)), Paint()..color = Brand.page);
+    canvas.clipPath(glass);
+    final milk = Rect.fromLTRB(g, milkTop, w - g, h - g);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(milk, bottomLeft: Radius.circular(r - g), bottomRight: Radius.circular(r - g)),
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFFFFFFF), Color(0xFFFCFBF6), Color(0xFFE6E3D6)],
+          stops: [0, 0.55, 1],
+        ).createShader(milk),
+    );
+    // the milk's surface
+    canvas.drawOval(Rect.fromLTWH(g, milkTop - h * 0.013, w - 2 * g, h * 0.026), Paint()..color = const Color(0xFFEFECE0));
     canvas.restore();
 
-    // the outline
-    canvas.drawPath(
-      bottle,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeJoin = StrokeJoin.round
-        ..color = Brand.accent,
-    );
-    // the cap
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(cx - neckW * 0.66, 0, neckW * 1.32, capH + stroke / 2), Radius.circular(w * 0.09)),
-      Paint()..color = Brand.accent,
-    );
-    // a highlight on the glass
+    // the glass's thickness and its cool edge, so clear glass shows on white and cream
+    canvas.drawPath(glass, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = g * 1.5
+      ..color = Colors.white.withValues(alpha: 0.7));
+    canvas.drawPath(glass, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = math.max(1.2, w * 0.04)
+      ..color = const Color(0xFF9AA2C4));
+    // shine down the empty neck and the body's edge
+    final shine = Paint()
+      ..color = Colors.white
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w * 0.06;
+    canvas.drawLine(Offset(cx - neckW * 0.22, capH + lipH + h * 0.03), Offset(cx - neckW * 0.26, neckBottom), shine);
+    canvas.drawLine(Offset(w - g * 1.6, bodyTop + h * 0.05), Offset(w - g * 1.6, h - r), shine..color = const Color(0xFFD3D7E8));
+
+    // the rim of the mouth: a clear glass ring, its top edge drawn in
     canvas.drawLine(
-      Offset(w * 0.22, bodyTop + h * 0.07),
-      Offset(w * 0.22, bandTop - h * 0.04),
+      Offset(cx - lipW / 2 + w * 0.04, capH + lipH * 0.5),
+      Offset(cx + lipW / 2 - w * 0.04, capH + lipH * 0.5),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.85)
-        ..strokeWidth = w * 0.07
+        ..color = const Color(0xFFC3C8DC)
+        ..strokeWidth = math.max(1, h * 0.01)
         ..strokeCap = StrokeCap.round,
     );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(MilkBottlePainter old) => old.t != t;
+  bool shouldRepaint(MilkBottlePainter oldDelegate) => false;
 }
