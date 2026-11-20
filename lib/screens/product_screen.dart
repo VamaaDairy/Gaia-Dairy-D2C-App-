@@ -30,7 +30,7 @@ class ProductScreen extends ConsumerWidget {
     final info = infoFor(p);
     final all = ref.watch(catalogProvider.select((c) => c.products));
     final sameRange = [for (final o in all) if (o.sku != p.sku && o.category == p.category) o];
-    // the same product in its other sizes and packs (Malai Paneer 200 g / 500 g / 1 kg; Dahi cup, pouches, buckets), smallest first
+    // the same product in its other sizes and packs (Malai Paneer 200 g / 500 g / 1 kg; Dahi pouches and buckets), smallest first
     final sizes = sizesOf(p, all);
     // one or two from each other category, so the row shows the range rather than six ghees
     final seen = <String, int>{};
@@ -191,11 +191,17 @@ String? packingOf(String name) {
   return m.group(1)!.split(' ').map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase()).join(' ');
 }
 
-/// Every size and pack of [p]'s product (same family and category: Dahi cup, pouches and buckets; Ghee jars,
+bool _isDahi(Product p) => p.category.toLowerCase().contains('dahi');
+
+/// The Dahi cup stays out of Dahi's sizes (its 200 g would sit beside the pouch's 200 g); its own page shows none.
+bool _dahiCup(Product p) => _isDahi(p) && packingOf(p.name) == 'Cup';
+
+/// Every size and pack of [p]'s product (same family and category: Dahi pouches and buckets; Ghee jars,
 /// Ceka pack and tin ...) when there is more than one, smallest first; else empty.
 List<Product> sizesOf(Product p, List<Product> all) {
+  if (_dahiCup(p)) return const [];
   final key = familyOf(p.name);
-  final same = [for (final o in all) if (o.category == p.category && familyOf(o.name) == key) o];
+  final same = [for (final o in all) if (o.category == p.category && familyOf(o.name) == key && !_dahiCup(o)) o];
   if (same.length < 2) return const [];
   final at = {for (var i = 0; i < same.length; i++) same[i].sku: i};
   same.sort((a, b) {
@@ -208,12 +214,12 @@ List<Product> sizesOf(Product p, List<Product> all) {
   return same;
 }
 
-/// The chip for [o] among [sizes]: its size, plus how it is packed when the family mixes packs ("200 g Cup",
-/// "200 g Pouch", "5 kg Bucket").
+/// The chip for [o] among [sizes]: its size, plus how it is packed when the family mixes packs ("1 Ltr Jar",
+/// "1 Ltr Ceka Pack"). Dahi shows only the size, pouch or bucket alike: 200 g, 400 g, 1 kg, 5 kg, 15 kg.
 String sizeLabel(Product o, List<Product> sizes) {
   final packs = {for (final s in sizes) packingOf(s.name)};
   final size = o.size?.isNotEmpty == true ? o.size! : null;
-  final pack = packs.length > 1 ? packingOf(o.name) : null;
+  final pack = packs.length > 1 && !_isDahi(o) ? packingOf(o.name) : null;
   if (size == null) return pack ?? o.name;
   return pack == null ? size : '$size $pack';
 }
