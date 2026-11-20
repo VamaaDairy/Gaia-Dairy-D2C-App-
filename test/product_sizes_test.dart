@@ -35,6 +35,7 @@ final _catalog = {
     _p('1020', 'Gaia Kadhi Dahi Pouch', '200 g', 16, cat: 'Dahi'),
     _p('1022', 'Gaia Kadhi Dahi Bucket', '15 kg', 1050, cat: 'Dahi'),
     _p('1021', 'Gaia Kadhi Dahi Pouch', '5 kg', 290, cat: 'Dahi'),
+    _p('1013', 'Gaia Dahi Pouch', '400 g', 40, cat: 'Dahi'),
   ],
 };
 
@@ -58,14 +59,25 @@ void main() {
     expect(sizesOf(all.firstWhere((p) => p.sku == '1029'), all), isEmpty); // the tin is another product
   });
 
-  test('only packs with the same name are sizes: Dahi Pouch without the bucket or the cup', () {
+  test('Dahi: pouches and buckets in one row, the cup left out; the chips show only the size', () {
     final all = Catalog.fromJson(_catalog).products;
     final dahi = sizesOf(all.firstWhere((p) => p.sku == '1012'), all);
-    expect(dahi.map((p) => p.size), ['200 g', '1 kg', '5 kg']);
+    expect(dahi.map((p) => p.sku), ['1012', '1013', '1014', '1015', '1047', '1016']);
+    expect(dahi.map((p) => sizeLabel(p, dahi)), ['200 g', '400 g', '1 kg', '5 kg', '5 kg', '15 kg']);
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1016'), all).map((p) => p.sku), dahi.map((p) => p.sku)); // the same row from a bucket
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1011'), all), isEmpty); // the cup shows no sizes
     final kadhi = sizesOf(all.firstWhere((p) => p.sku == '1020'), all);
-    expect(kadhi.map((p) => p.size), ['200 g', '5 kg']);
-    expect(sizesOf(all.firstWhere((p) => p.sku == '1016'), all).map((p) => p.size), ['5 kg', '15 kg']); // the buckets are their own product
-    expect(sizesOf(all.firstWhere((p) => p.sku == '1011'), all), isEmpty); // the cup has one size
+    expect(kadhi.map((p) => sizeLabel(p, kadhi)), ['200 g', '5 kg', '15 kg']);
+    expect(sizesOf(all.firstWhere((p) => p.sku == '1017'), all), isEmpty); // Lychee Dahi has one size
+  });
+
+  test('other products that mix packs still say which pack', () {
+    final ghee = Catalog.fromJson({
+      ..._catalog,
+      'products': [_p('1029', 'Gaia Cow Ghee Jar', '1 Ltr', 900, cat: 'Ghee'), _p('1030', 'Gaia Cow Ghee Ceka Pack', '1 Ltr', 850, cat: 'Ghee')],
+    }).products;
+    final sizes = sizesOf(ghee.first, ghee);
+    expect(sizes.map((p) => sizeLabel(p, sizes)), ['1 Ltr Jar', '1 Ltr Ceka Pack']);
   });
 
   testWidgets('the product page shows the sizes and switches to the one tapped', (t) async {
