@@ -711,7 +711,7 @@ class PackPayment {
 /// Autopay for subscriptions: UPI Autopay (the bank is told a day ahead, then the day's deliveries are debited) or
 /// eNACH from the customer's bank account (debited after delivery, no notice; the bank approves it in up to 2 days).
 class Autopay {
-  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0, this.pack, this.period = PackPeriod.oneMonth});
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.pack, this.period = PackPeriod.oneMonth});
 
   /// none (not set up or stopped), pending (waiting for the UPI app), active
   final String state;
@@ -732,8 +732,6 @@ class Autopay {
   final String? validTill;
   final List<AutopayCharge> charges;
 
-  /// What could not be collected after the retries: the customer pays it in the app.
-  final double unpaid;
 
   /// Subscription packs (a period at a time): null until the first one.
   final SubPack? pack;
@@ -762,7 +760,6 @@ class Autopay {
         bankAccount: j['bankAccount'] as String?,
         validTill: j['validTill'] as String?,
         charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
-        unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,
         pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
         period: PackPeriod.fromJson(j['period']) ?? PackPeriod.oneMonth,
       );

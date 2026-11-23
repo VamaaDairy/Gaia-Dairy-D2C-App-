@@ -177,13 +177,6 @@ void main() {
     expect(find.text('0 paid deliveries left'), findsOneWidget);
     expect(find.textContaining('could not collect your last payment'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
-    expect(find.textContaining('could not be collected by autopay'), findsNothing); // a pack is not a debt
-  });
-
-  testWidgets('unpaid after the retries is shown', (t) async {
-    await _show(t, {'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'charges': [{'orderNo': 'G3', 'amount': 90, 'status': 'unpaid'}], 'unpaid': 90});
-    expect(find.textContaining('₹90 could not be collected'), findsOneWidget);
-    expect(find.text('Not collected'), findsOneWidget);
   });
 
   test('a 402 from the server carries its code', () async {

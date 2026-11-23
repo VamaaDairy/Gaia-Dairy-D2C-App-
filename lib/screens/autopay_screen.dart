@@ -164,7 +164,6 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
           ],
           const SizedBox(height: 18),
           if (!a.active && !a.approving) ..._setUpPart(a),
-          if (a.unpaid > 0) _UnpaidCard(amount: a.unpaid),
           const SizedBox(height: 18),
           _HowItWorks(bank: a.bank),
           if (a.charges.isNotEmpty) ...[
@@ -308,25 +307,6 @@ String _from(Autopay a) {
   return who != null && who.isNotEmpty ? ' from ${a.bank ? 'bank account ' : ''}$who' : '';
 }
 
-class _UnpaidCard extends StatelessWidget {
-  const _UnpaidCard({required this.amount});
-  final double amount;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(top: 4),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFFDECEC), borderRadius: BorderRadius.circular(14)),
-        child: Row(children: [
-          const Icon(Icons.error_outline_rounded, color: Brand.danger),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('${rupees(amount)} could not be collected by autopay. Please call us on 8085959595 to pay; we will add paying here soon.',
-                style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600, height: 1.35)),
-          ),
-        ]),
-      );
-}
 
 class _HowItWorks extends StatelessWidget {
   const _HowItWorks({required this.bank});
