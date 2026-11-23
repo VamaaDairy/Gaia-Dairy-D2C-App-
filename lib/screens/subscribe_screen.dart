@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -37,6 +39,15 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
   late DateTime _month = DateTime(_start.year, _start.month);
   final Set<DateTime> _removed = {};
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // whether this subscription will be paid by autopay (it changes the small print)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(autopayProvider).info == null) unawaited(ref.read(autopayProvider.notifier).refresh());
+    });
+  }
 
   SubPlan get _plan => SubPlan(frequency: _freq, start: _start, end: _end, weekdays: _weekdays, everyN: _n);
 
@@ -163,10 +174,14 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     }
     try {
       await ref.read(subscriptionsProvider.notifier).subscribe(product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList());
+      final paidBy = autopay != null && autopay.readyForSubscription;
       messenger.showSnackBar(SnackBar(
           content: Text(autopay?.approving == true
-              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days).'
-              : 'Subscription started')));
+              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days) and the first 30 are paid.'
+              : paidBy
+                  ? 'Subscription saved. The first 30 deliveries are paid by autopay; deliveries start once it goes through.'
+                  : 'Subscription started')));
+      if (paidBy) unawaited(ref.read(autopayProvider.notifier).refresh());
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
     } on ApiException catch (e) {
       if (e.code == 'autopay_required' && mounted) {
@@ -187,6 +202,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     final p = widget.product;
     final (count, cost) = _monthTotal();
     final first = firstEditableLocal();
+    // on autopay (or when the server asks for it) a subscription is paid 30 deliveries at a time
+    final ap = ref.watch(autopayProvider).info;
+    final autopayOn = ap != null && (ap.required || ap.readyForSubscription);
 
     Widget label(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -397,12 +415,16 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
           rule(),
 
           // the small print, and what the product is
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
-              'Items may vary slightly in size and weight.',
-              style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
+              autopayOn
+                  ? 'Paid by autopay, 30 deliveries at a time${count > 0 ? ' (about ${rupees(cost / count * 30)} for 30)' : ''}. Deliveries start once the first payment goes through. '
+                      'Skipped days are not used up. Skip or change any day from Calendar until 9 PM the evening before. '
+                      'Stopping ends the renewal; the deliveries you paid for still come. Items may vary slightly in size and weight.'
+                  : 'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
+                      'Items may vary slightly in size and weight.',
+              style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
             ),
           ),
           if (p.description != null && p.description!.trim().isNotEmpty)

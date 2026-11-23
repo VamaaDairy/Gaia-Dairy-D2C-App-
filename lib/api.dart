@@ -241,7 +241,11 @@ class Api {
   /// The customer's UPI Autopay (subscriptions are paid by it): state, limit, recent charges.
   Future<Autopay> autopay(String token) async => Autopay.fromJson(await _send(() => _http.get(_u('/autopay'), headers: _bearer(token))));
 
-  /// Starts setting up UPI Autopay; returns Easebuzz's page where the customer approves it in their UPI app.
+  /// "Try again" after a subscription pack could not be collected: raises the next one. Returns the autopay state.
+  Future<Autopay> retryAutopay(String token) async => Autopay.fromJson(await _send(() => _http.post(_u('/autopay/retry'), headers: _bearer(token))));
+
+  /// Starts setting up autopay; returns Easebuzz's page where the customer picks UPI or their bank account.
+  /// [maxAmount] is per debit - one pack of 30 deliveries.
   Future<String> startAutopay(String token, {required int maxAmount}) async {
     final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token), body: jsonEncode({'maxAmount': maxAmount})));
     return j['url'] as String;

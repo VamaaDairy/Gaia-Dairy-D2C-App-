@@ -45,7 +45,7 @@ void main() {
     await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Autopay is off'), findsOneWidget);
     expect(find.text('Set up autopay'), findsOneWidget);
-    for (final l in ['₹500', '₹1,000', '₹2,000', '₹5,000']) {
+    for (final l in ['₹2,000', '₹3,000', '₹5,000', '₹10,000', '₹15,000']) {
       expect(find.text(l), findsOneWidget);
     }
     expect(find.text('How it works'), findsOneWidget);
@@ -100,7 +100,55 @@ void main() {
     });
     expect(find.textContaining('bank account XXXXXXXX2828'), findsOneWidget);
     expect(find.text('Debit due'), findsOneWidget);
-    expect(find.textContaining('debited from your account the next morning'), findsOneWidget);
+    await t.scrollUntilVisible(find.textContaining('straight from your bank account'), 300);
+    expect(find.textContaining('straight from your bank account'), findsOneWidget);
+  });
+
+  test('packs: the calendar and autopay answers carry them; old answers still read', () {
+    final cal = SubCalendar.fromJson({
+      'firstEditableDay': '2026-11-25', 'cutoffHour': 21, 'days': [],
+      'subscriptions': [
+        {'id': 1, 'sku': 'M', 'name': 'Milk', 'qty': 1, 'frequency': 'daily', 'startDate': '2026-11-25', 'status': 'active', 'renews': false},
+        {'id': 2, 'sku': 'C', 'name': 'Curd', 'qty': 1, 'frequency': 'daily', 'startDate': '2026-11-25', 'status': 'active'},
+      ],
+      'pack': {'daysLeft': 12, 'paidTill': '2026-12-07', 'open': {'status': 'notified', 'amount': 1500, 'days': 30}, 'unpaid': false},
+    });
+    expect(cal.pack!.daysLeft, 12);
+    expect(cal.pack!.paidTill, DateTime(2026, 12, 7));
+    expect(cal.pack!.open!.amount, 1500);
+    expect(cal.subscriptions[0].renews, false);
+    expect(cal.subscriptions[1].renews, true);
+    expect(SubCalendar.fromJson({'firstEditableDay': '2026-11-25', 'days': [], 'subscriptions': []}).pack, isNull);
+    final c = AutopayCharge.fromJson({'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'paid'});
+    expect(c.pack, true);
+    expect(AutopayCharge.fromJson({'orderNo': 'G1', 'amount': 60, 'status': 'paid'}).pack, false);
+  });
+
+  testWidgets('pack: deliveries left, next payment and the paid pack', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'upiHandle': 'me@upi',
+      'pack': {'daysLeft': 3, 'paidTill': '2026-11-28', 'balance': 150, 'open': {'status': 'notified', 'amount': 1500, 'days': 30}, 'unpaid': false},
+      'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'paid', 'paidAt': '2026-10-29T17:00:00Z'}],
+      'unpaid': 0,
+    });
+    expect(find.text('3 paid deliveries left'), findsOneWidget);
+    expect(find.textContaining('Next payment: ₹1,500 for 30 deliveries'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    await t.scrollUntilVisible(find.text('30 deliveries'), 300);
+    expect(find.text('30 deliveries'), findsOneWidget);
+  });
+
+  testWidgets('pack not collected: Try again', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000,
+      'pack': {'daysLeft': 0, 'paidTill': null, 'balance': 0, 'open': null, 'unpaid': true},
+      'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'unpaid'}],
+      'unpaid': 0,
+    });
+    expect(find.text('0 paid deliveries left'), findsOneWidget);
+    expect(find.textContaining('could not collect your last payment'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.textContaining('could not be collected by autopay'), findsNothing); // a pack is not a debt
   });
 
   testWidgets('unpaid after the retries is shown', (t) async {

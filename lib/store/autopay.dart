@@ -46,6 +46,13 @@ class AutopayStore extends Notifier<AutopayState> {
     return state.info;
   }
 
+  /// Try again after a pack could not be collected. Throws [ApiException] when it cannot.
+  Future<void> retry() async {
+    final t = _token;
+    if (t == null) throw ApiException('Please sign in again.');
+    state = AutopayState(info: await _api.retryAutopay(t));
+  }
+
   /// Opens Easebuzz's page, where the customer approves the mandate in their UPI app.
   /// Throws [ApiException] when it cannot start.
   Future<void> setUp(int maxAmount) async {

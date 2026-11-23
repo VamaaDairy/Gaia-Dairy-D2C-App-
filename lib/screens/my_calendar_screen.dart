@@ -403,11 +403,15 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
   }
 
   Future<void> _cancel(Subscription s) async {
+    final pack = ref.read(subscriptionsProvider).calendar?.pack;
+    final paidLeft = pack != null && pack.daysLeft > 0;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Stop this subscription?'),
-        content: Text('${s.name} will no longer be delivered. Days already on their way are not affected.'),
+        content: Text(paidLeft
+            ? 'It will not renew and no more payments are taken. The ${pack.daysLeft} deliveries you already paid for still come, then it ends. There is no refund.'
+            : '${s.name} will no longer be delivered. Days already on their way are not affected.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop', style: TextStyle(color: DayColors.vacation))),
@@ -530,6 +534,7 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                 child: Text('Nothing yet. Subscribe to milk, curd or paneer and it comes every morning on the days you choose.',
                     style: TextStyle(color: Brand.muted, height: 1.4)),
               ),
+            if (subs.calendar?.pack case final pack?) _PackLine(pack: pack),
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
               Padding(
@@ -565,6 +570,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                           const Text('Deliveries are on hold. They start again by themselves when it is back in stock.',
                               style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
                         ],
+                        if (!s.renews) ...[
+                          const SizedBox(height: 4),
+                          const Text('Stopped: the deliveries you paid for still come, then it ends.',
+                              style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
+                        ],
                       ]),
                     ),
                   ]),
@@ -574,11 +584,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                     const SizedBox(width: 8),
                     // no Pause: skipping days and Vacation cover a break, Stop ends it. A subscription paused
                     // earlier can still be resumed.
-                    if (s.paused) ...[
-                      _Act(label: 'Resume', onTap: () => _try(context, () => store.pause(s.id, false))),
+                    if (s.paused || !s.renews) ...[
+                      _Act(label: s.paused ? 'Resume' : 'Keep it', onTap: () => _try(context, () => store.pause(s.id, false))),
                       const SizedBox(width: 8),
                     ],
-                    _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
+                    if (s.renews) _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
                   ]),
                 ]),
               ),
@@ -586,6 +596,33 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "N paid deliveries left": subscriptions on autopay are paid 30 deliveries at a time.
+class _PackLine extends StatelessWidget {
+  const _PackLine({required this.pack});
+  final SubPack pack;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = pack.open;
+    final text = pack.unpaid
+        ? 'Your last payment could not be collected. Open Autopay in Account to try again.'
+        : o != null
+            ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
+            : pack.paidTill != null
+                ? 'Paid till ${niceDate(pack.paidTill!)}. The next 30 are paid by themselves a few days before.'
+                : 'The next 30 are paid by autopay a few days before these run out.';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pack.daysLeft == 0 ? Brand.danger : Brand.ink)),
+        const SizedBox(height: 2),
+        Text(text, style: TextStyle(fontSize: 13, color: pack.unpaid ? Brand.danger : Brand.muted, height: 1.35)),
+      ]),
     );
   }
 }

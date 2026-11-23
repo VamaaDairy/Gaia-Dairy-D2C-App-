@@ -501,7 +501,7 @@ class SubPlan {
 }
 
 class Subscription {
-  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false});
+  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false, this.renews = true});
   final int id;
   final String sku;
   final String name;
@@ -518,6 +518,9 @@ class Subscription {
   /// The product is out of stock: no deliveries until it is back, then they start again by themselves.
   final bool outOfStock;
 
+  /// false: stopped while paid deliveries were left - they still come, then it ends (no renewal)
+  final bool renews;
+
   factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
         id: (j['id'] as num).toInt(),
         sku: j['sku'] as String,
@@ -528,6 +531,7 @@ class Subscription {
         qty: (j['qty'] as num).toInt(),
         status: j['status'] as String,
         outOfStock: j['outOfStock'] == true,
+        renews: j['renews'] != false,
         plan: SubPlan(
           frequency: Frequency.of(j['frequency'] as String),
           start: parseYmd(j['startDate'] as String),
@@ -594,8 +598,11 @@ class SubDay {
 }
 
 class SubCalendar {
-  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days});
+  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days, this.pack});
   final DateTime firstEditable;
+
+  /// Paying by autopay, 30 deliveries at a time: what is left of the paid ones (null when paying cash).
+  final SubPack? pack;
   final int cutoffHour;
   final List<Subscription> subscriptions;
   final List<SubDay> days;
@@ -612,13 +619,52 @@ class SubCalendar {
         cutoffHour: (j['cutoffHour'] as num?)?.toInt() ?? 21,
         subscriptions: [for (final e in (j['subscriptions'] as List?) ?? const []) Subscription.fromJson(e as Map<String, dynamic>)],
         days: [for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)],
+        pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
+      );
+}
+
+/// Subscriptions on autopay are paid 30 deliveries at a time ("a pack"). Skipped days use none, so a pack lasts until
+/// its deliveries are done; the next one is debited a few days before they run out.
+class SubPack {
+  const SubPack({required this.daysLeft, this.paidTill, this.open, this.unpaid = false});
+
+  /// paid deliveries still to come
+  final int daysLeft;
+
+  /// the day of the last paid delivery, as the plan stands
+  final DateTime? paidTill;
+
+  /// the next pack, on its way to the bank (null when none)
+  final PackPayment? open;
+
+  /// the last pack could not be collected: deliveries stop when the paid ones are used; the customer can try again
+  final bool unpaid;
+
+  factory SubPack.fromJson(Map<String, dynamic> j) => SubPack(
+        daysLeft: (j['daysLeft'] as num?)?.toInt() ?? 0,
+        paidTill: j['paidTill'] is String ? parseYmd(j['paidTill'] as String) : null,
+        open: j['open'] is Map<String, dynamic> ? PackPayment.fromJson(j['open'] as Map<String, dynamic>) : null,
+        unpaid: j['unpaid'] == true,
+      );
+}
+
+class PackPayment {
+  const PackPayment({required this.status, required this.amount, required this.days});
+  final String status;
+  final double amount;
+  final int days;
+
+  factory PackPayment.fromJson(Map<String, dynamic> j) => PackPayment(
+        status: j['status'] as String? ?? 'pending',
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+        days: (j['days'] as num?)?.toInt() ?? 30,
       );
 }
 
 /// Autopay for subscriptions: UPI Autopay (the bank is told a day ahead, then the day's deliveries are debited) or
 /// eNACH from the customer's bank account (debited after delivery, no notice; the bank approves it in up to 2 days).
 class Autopay {
-  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0});
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0, this.pack});
 
   /// none (not set up or stopped), pending (waiting for the UPI app), active
   final String state;
@@ -642,6 +688,9 @@ class Autopay {
   /// What could not be collected after the retries: the customer pays it in the app.
   final double unpaid;
 
+  /// Subscription packs (30 deliveries at a time): null until the first one.
+  final SubPack? pack;
+
   bool get active => state == 'active';
 
   bool get bank => kind == 'enach';
@@ -664,11 +713,17 @@ class Autopay {
         validTill: j['validTill'] as String?,
         charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
         unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,
+        pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
       );
 }
 
 class AutopayCharge {
-  const AutopayCharge({required this.orderNo, required this.amount, required this.status, this.day, this.failure, this.paidAt});
+  const AutopayCharge({required this.orderNo, required this.amount, required this.status, this.day, this.failure, this.paidAt, this.kind = 'delivery', this.days});
+
+  /// 'pack' (a subscription pack of [days] deliveries) or 'delivery' (one order)
+  final String kind;
+  final int? days;
+  bool get pack => kind == 'pack';
   final String orderNo;
   final double amount;
 
@@ -679,7 +734,9 @@ class AutopayCharge {
   final DateTime? paidAt;
 
   factory AutopayCharge.fromJson(Map<String, dynamic> j) => AutopayCharge(
-        orderNo: j['orderNo'] as String,
+        kind: j['kind'] as String? ?? 'delivery',
+        days: (j['days'] as num?)?.toInt(),
+        orderNo: (j['orderNo'] as String?) ?? '',
         amount: (j['amount'] as num).toDouble(),
         status: j['status'] as String,
         day: j['day'] as String?,
