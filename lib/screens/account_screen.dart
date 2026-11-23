@@ -4,11 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../complaints.dart';
 import '../config.dart';
 import '../store/account.dart';
-import '../store/autopay.dart';
 import '../store/complaints.dart';
 import '../store/subscriptions.dart';
 import '../theme.dart';
-import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
 import 'delivery_spot_photo_screen.dart';
 import 'edit_profile_screen.dart';
@@ -62,12 +60,6 @@ class AccountScreen extends ConsumerWidget {
     final acc = ref.watch(accountProvider);
     final subs = ref.watch(subscriptionsProvider.select((s) => s.subscriptions.length));
     final c = acc.customer;
-    // UPI Autopay shows once the server offers it (asked once per visit; the store keeps the answer)
-    final autopay = ref.watch(autopayProvider);
-    if (acc.signedIn && autopay.info == null && !autopay.loading && autopay.error == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(autopayProvider.notifier).refresh());
-    }
-    final showAutopay = acc.signedIn && (autopay.info?.available == true || autopay.info?.active == true);
     final initials = c.name.trim().isEmpty ? '?' : c.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0].toUpperCase()).join();
 
     Widget band() => Container(height: 8, color: Brand.surface);
@@ -156,13 +148,7 @@ class AccountScreen extends ConsumerWidget {
           ),
           gap(),
           _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Skip days, vacation', onTap: () => _go(context, const MyCalendarScreen())),
-          if (showAutopay)
-            _Row(
-              icon: Icons.account_balance_outlined,
-              title: 'Autopay',
-              subtitle: autopay.info!.unpaid > 0 ? '${rupees(autopay.info!.unpaid)} not collected' : (autopay.info!.active ? 'On - your subscription pays itself' : autopay.info!.approving ? 'Your bank is approving it' : 'Off - set it up for subscriptions'),
-              onTap: () => _go(context, const AutopayScreen()),
-            ),
+          // autopay is part of a subscription: set up while subscribing, and seen in Calendar & subscriptions
           if (acc.signedIn) ...[
             gap(),
             _Row(

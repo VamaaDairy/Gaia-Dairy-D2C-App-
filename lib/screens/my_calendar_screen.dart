@@ -9,6 +9,8 @@ import '../store/subscriptions.dart';
 import '../subscription_widgets.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../store/autopay.dart';
+import 'autopay_screen.dart';
 import 'subscribe_screen.dart';
 
 void _toast(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -425,6 +427,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
   Widget build(BuildContext context) {
     final subs = ref.watch(subscriptionsProvider);
     final store = ref.read(subscriptionsProvider.notifier);
+    // the subscription's autopay (asked once per visit; the store keeps the answer)
+    final autopay = ref.watch(autopayProvider);
+    if (ref.watch(accountProvider.select((a) => a.signedIn)) && autopay.info == null && !autopay.loading && autopay.error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(autopayProvider.notifier).refresh());
+    }
     final today = dayOnly(DateTime.now());
     final earliest = SubscriptionStore.windowStart;
 
@@ -534,7 +541,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                 child: Text('Nothing yet. Subscribe to milk, curd or paneer and it comes every morning on the days you choose.',
                     style: TextStyle(color: Brand.muted, height: 1.4)),
               ),
-            if (subs.calendar?.pack case final pack?) _PackLine(pack: pack),
+            // the subscription's payment (autopay): what is paid, what is next - tap for the details
+            if (subs.calendar?.pack case final pack?)
+              _PackLine(pack: pack, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
+            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending')
+              _PaymentLink(a: a, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))),
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
               Padding(
@@ -602,8 +613,9 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
 
 /// "N paid deliveries left": subscriptions on autopay are paid 30 deliveries at a time.
 class _PackLine extends StatelessWidget {
-  const _PackLine({required this.pack});
+  const _PackLine({required this.pack, required this.onTap});
   final SubPack pack;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -615,16 +627,46 @@ class _PackLine extends StatelessWidget {
             : pack.paidTill != null
                 ? 'Paid till ${niceDate(pack.paidTill!)}. The next ${pack.period?.label ?? 'period'} is paid by itself a few days before.'
                 : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pack.daysLeft == 0 ? Brand.danger : Brand.ink)),
-        const SizedBox(height: 2),
-        Text(text, style: TextStyle(fontSize: 13, color: pack.unpaid ? Brand.danger : Brand.muted, height: 1.35)),
-      ]),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pack.daysLeft == 0 ? Brand.danger : Brand.ink)),
+              const SizedBox(height: 2),
+              Text(text, style: TextStyle(fontSize: 13, color: pack.unpaid ? Brand.danger : Brand.muted, height: 1.35)),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+        ]),
+      ),
     );
   }
+}
+
+/// Autopay is set up but nothing paid yet (the first payment, or the bank still approving): a way to its details.
+class _PaymentLink extends StatelessWidget {
+  const _PaymentLink({required this.a, required this.onTap});
+  final Autopay a;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+          child: Row(children: [
+            Expanded(
+              child: Text(a.approving ? 'Autopay: your bank is approving it' : a.active ? 'Autopay is on' : 'Autopay: waiting for your approval',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink)),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+          ]),
+        ),
+      );
 }
 
 class _Act extends StatelessWidget {

@@ -47,6 +47,17 @@ void main() {
     expect(find.textContaining('then again every 3 months'), findsOneWidget);
   });
 
+  testWidgets('autopay not set up yet: the period is chosen here and the button sets up autopay', (t) async {
+    await _show(t, {'state': 'none', 'required': true, 'available': true, 'period': {'unit': 'month', 'len': 1}, 'charges': [], 'unpaid': 0});
+    expect(find.text('Pay for'), findsOneWidget);
+    expect(find.text('SUBSCRIBE WITH AUTOPAY'), findsOneWidget);
+  });
+
+  testWidgets('autopay already on: confirm', (t) async {
+    await _show(t, {'state': 'active', 'required': true, 'available': true, 'kind': 'upi', 'charges': [], 'unpaid': 0});
+    expect(find.text('CONFIRM SUBSCRIPTION'), findsOneWidget);
+  });
+
   testWidgets('paying cash: no period to pick', (t) async {
     await _show(t, {'state': 'none', 'required': false, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Pay for'), findsNothing);

@@ -191,7 +191,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     if (!mounted) return;
     if (autopay != null && autopay.required && !autopay.readyForSubscription) {
       setState(() => _busy = false);
-      final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true)));
+      final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => AutopayScreen(forSubscription: true, payment: _periodTotal(_period ?? autopay?.period ?? PackPeriod.oneMonth).$2)));
       if (on != true || !mounted) return;
       autopay = ref.read(autopayProvider).info;
       setState(() => _busy = true);
@@ -214,7 +214,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       if (e.code == 'autopay_required' && mounted) {
         setState(() => _busy = false);
         // the server wants autopay first (e.g. it was switched on since): set it up, then try once more
-        if (await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true))) == true && mounted) return _confirm();
+        if (await nav.push<bool>(MaterialPageRoute(builder: (_) => AutopayScreen(forSubscription: true, payment: _periodTotal(_period ?? PackPeriod.oneMonth).$2))) == true && mounted) return _confirm();
         return;
       }
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -511,7 +511,12 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               onPressed: _busy ? null : _confirm,
               child: _busy
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                  : FittedBox(child: Text(_subscribe ? 'CONFIRM SUBSCRIPTION' : 'ADD TO CART · ${rupees(p.price * _qty)}')),
+                  : FittedBox(
+                      child: Text(!_subscribe
+                          ? 'ADD TO CART · ${rupees(p.price * _qty)}'
+                          : autopayOn && !ap.readyForSubscription
+                              ? 'SUBSCRIBE WITH AUTOPAY'
+                              : 'CONFIRM SUBSCRIPTION')),
             ),
           ),
         ]),

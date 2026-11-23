@@ -25,7 +25,10 @@ String _nice(String ymd, {bool year = false}) {
 /// account), see its state and the recent debits. Pops with true when autopay is active, or when an eNACH mandate is
 /// with the bank (the Subscribe screen waits for that: the subscription can start, deliveries follow the approval).
 class AutopayScreen extends ConsumerStatefulWidget {
-  const AutopayScreen({super.key, this.forSubscription = false});
+  const AutopayScreen({super.key, this.forSubscription = false, this.payment});
+
+  /// From Subscribe: about what the first payment will be, so the limit offered covers it.
+  final double? payment;
 
   /// Opened from Subscribe: once active, it closes by itself and the subscription starts.
   final bool forSubscription;
@@ -41,9 +44,17 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
   bool _busy = false;
   Timer? _poll;
 
+  /// Limits that cover [payment] (with room for the delivery fee and price changes); all of them when unknown.
+  List<int> get _choices {
+    final need = (widget.payment ?? 0) * 1.2;
+    final fit = _limits.where((l) => l >= need).toList();
+    return fit.isEmpty ? [_limits.last] : fit;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (!_choices.contains(_limit)) _limit = _choices.first;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
@@ -172,7 +183,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
         if (widget.forSubscription)
           const Padding(
             padding: EdgeInsets.only(bottom: 14),
-            child: Text('Subscriptions are paid by autopay - no cash at the door. Set it up once and your subscription starts.',
+            child: Text('Last step: set up autopay for your subscription - no cash at the door. Once it is set up, your subscription is saved and the first payment goes to your bank.',
                 style: TextStyle(fontSize: 15, color: Brand.ink, height: 1.4)),
           ),
         const Text('Limit per payment', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink)),
@@ -180,7 +191,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
         const Text('Your subscription is paid 30 deliveries at a time. Pick a limit above what 30 deliveries cost.', style: TextStyle(fontSize: 13, color: Brand.muted)),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final l in _limits)
+          for (final l in _choices)
             ChoiceChip(
               label: Text(rupees(l.toDouble())),
               selected: _limit == l,

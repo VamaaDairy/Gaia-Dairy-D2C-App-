@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _show(WidgetTester t, Map<String, dynamic> autopay) async {
+Future<void> _show(WidgetTester t, Map<String, dynamic> autopay, {Widget home = const AutopayScreen()}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final server = MockClient((req) async => http.Response(jsonEncode(autopay), 200));
@@ -22,7 +22,7 @@ Future<void> _show(WidgetTester t, Map<String, dynamic> autopay) async {
       vaultProvider.overrideWithValue(TokenVault.memory({TokenVault.customer: 'c' * 64})),
       apiProvider.overrideWithValue(Api(client: server, base: 'http://test')),
     ],
-    child: MaterialApp(theme: buildTheme(), home: const AutopayScreen()),
+    child: MaterialApp(theme: buildTheme(), home: home),
   ));
   await t.pump();
   await t.pump(const Duration(milliseconds: 100));
@@ -156,6 +156,15 @@ void main() {
       'pack': {'daysLeft': 10, 'open': null, 'unpaid': false}, 'charges': [], 'unpaid': 0,
     });
     expect(find.text('Each payment covers 45 days'), findsOneWidget);
+  });
+
+  testWidgets('from Subscribe: only limits that cover the first payment', (t) async {
+    await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0}, home: const AutopayScreen(forSubscription: true, payment: 4500));
+    expect(find.text('₹2,000'), findsNothing);
+    expect(find.text('₹3,000'), findsNothing);
+    expect(find.text('₹10,000'), findsOneWidget); // 4,500 + room for the fee and price changes
+    expect(find.text('₹15,000'), findsOneWidget);
+    expect(find.textContaining('Last step: set up autopay'), findsOneWidget);
   });
 
   testWidgets('pack not collected: Try again', (t) async {
