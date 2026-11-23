@@ -216,8 +216,9 @@ class Api {
     return jsonEncode(j);
   }
 
-  /// [period]: on autopay, how long each payment covers (null keeps the customer's last choice).
-  Future<int> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) async {
+  /// [period]: how long each payment covers (null keeps the customer's last choice). Returns the subscription and,
+  /// when autopay is not on yet, the page (UPI app) where the first payment is made.
+  Future<({int id, String? payUrl, double? amount})> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) async {
     final j = await _send(() => _http.post(_u('/subscriptions'),
         headers: _bearer(token),
         body: jsonEncode({
@@ -237,7 +238,8 @@ class Api {
           'skipDays': [for (final d in skipDays) ymd(d)],
           if (period != null) 'period': period.toJson(),
         })));
-    return (j['id'] as num).toInt();
+    final pack = j['pack'];
+    return (id: (j['id'] as num).toInt(), payUrl: j['url'] as String?, amount: pack is Map ? (pack['amount'] as num?)?.toDouble() : null);
   }
 
   /// The customer's UPI Autopay (subscriptions are paid by it): state, limit, recent charges.
@@ -250,10 +252,10 @@ class Api {
   /// "Try again" after a subscription pack could not be collected: raises the next one. Returns the autopay state.
   Future<Autopay> retryAutopay(String token) async => Autopay.fromJson(await _send(() => _http.post(_u('/autopay/retry'), headers: _bearer(token))));
 
-  /// Starts setting up autopay; returns Easebuzz's page where the customer picks UPI or their bank account.
-  /// [maxAmount] is per debit - one pack of 30 deliveries.
-  Future<String> startAutopay(String token, {required int maxAmount}) async {
-    final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token), body: jsonEncode({'maxAmount': maxAmount})));
+  /// Pay for the subscription: returns Easebuzz's page, which opens the UPI app to approve autopay and pay the first
+  /// period in one step.
+  Future<String> payAutopay(String token) async {
+    final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token)));
     return j['url'] as String;
   }
 

@@ -544,9 +544,14 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
             // the subscription's payment (autopay): what is paid, what is next - tap for the details
             if (subs.calendar?.pack case final pack?)
               _PackLine(pack: pack, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
-            // a subscription from before autopay (paid in cash) needs it set up to keep getting deliveries
-            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.required && a.available && subs.subscriptions.isNotEmpty))
-              _PaymentLink(a: a, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))),
+            // nothing paid yet (the UPI app was closed, or a subscription from before autopay): Pay opens the UPI app
+            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.available && subs.subscriptions.isNotEmpty))
+              _PaymentLink(
+                a: a,
+                onTap: a.active || a.state == 'pending'
+                    ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))
+                    : () => _try(context, () => ref.read(autopayProvider.notifier).pay()),
+              ),
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
               Padding(
@@ -648,7 +653,7 @@ class _PackLine extends StatelessWidget {
   }
 }
 
-/// Autopay is set up but nothing paid yet (the first payment, or the bank still approving): a way to its details.
+/// Nothing paid yet: "Pay" (opens the UPI app), or the UPI app is open / autopay is on: a way to the payments.
 class _PaymentLink extends StatelessWidget {
   const _PaymentLink({required this.a, required this.onTap});
   final Autopay a;
@@ -662,12 +667,12 @@ class _PaymentLink extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: a.active || a.state == 'pending'
-                  ? Text(a.approving ? 'Autopay: your bank is approving it' : a.active ? 'Autopay is on' : 'Autopay: waiting for your approval',
+                  ? Text(a.active ? 'Autopay is on' : 'Waiting for your UPI app',
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink))
                   : const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Set up autopay', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.danger)),
+                      Text('Pay to start your deliveries', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.danger)),
                       SizedBox(height: 2),
-                      Text('Subscriptions are paid by autopay now - no cash. Set it up to keep getting your deliveries.',
+                      Text('Subscriptions are paid by UPI Autopay. Tap to pay in your UPI app.',
                           style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
                     ]),
             ),

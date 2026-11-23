@@ -78,7 +78,8 @@ class SubscriptionStore extends Notifier<SubState> {
     return r;
   }
 
-  Future<int> subscribe({required Product product, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) =>
+  /// Saves the subscription; [payUrl] is set when its first payment is still to be made in the UPI app.
+  Future<({int id, String? payUrl, double? amount})> subscribe({required Product product, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) =>
       _change((t) => _api.createSubscription(t, sku: product.sku, qty: qty, plan: plan, to: to, skipDays: skipDays, period: period));
 
   Future<void> setQty(int id, int qty) => _change((t) => _api.updateSubscription(t, id, {'qty': qty}));

@@ -41,12 +41,12 @@ void main() {
     expect(a.charges.single.paidAt, isNotNull);
   });
 
-  testWidgets('off: limits and the set-up button', (t) async {
+  testWidgets('not paid yet: one Pay button, no limits to choose', (t) async {
     await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(find.text('Autopay is off'), findsOneWidget);
-    expect(find.text('Set up autopay'), findsOneWidget);
-    for (final l in ['₹2,000', '₹3,000', '₹5,000', '₹10,000', '₹15,000']) {
-      expect(find.text(l), findsOneWidget);
+    expect(find.text('Not paid yet'), findsOneWidget);
+    expect(find.text('Pay with UPI'), findsOneWidget);
+    for (final l in ['₹2,000', '₹5,000', '₹15,000']) {
+      expect(find.text(l), findsNothing);
     }
     expect(find.text('How it works'), findsOneWidget);
   });
@@ -54,11 +54,11 @@ void main() {
   testWidgets('waiting for the UPI app', (t) async {
     await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Waiting for your UPI app'), findsOneWidget);
-    expect(find.text('Open the autopay page again'), findsOneWidget);
+    expect(find.text('Pay with UPI'), findsOneWidget);
     await t.pumpWidget(const SizedBox()); // stop its polling timer
   });
 
-  testWidgets('on: limit, UPI ID and the payments', (t) async {
+  testWidgets('on: UPI ID and the payments', (t) async {
     await _show(t, {
       'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'upiHandle': 'me@upi', 'validTill': '2029-11-04',
       'charges': [
@@ -69,39 +69,9 @@ void main() {
     });
     expect(find.text('Autopay is on'), findsOneWidget);
     expect(find.textContaining('me@upi'), findsOneWidget);
-    expect(find.text('Set up autopay'), findsNothing);
+    expect(find.text('Pay with UPI'), findsNothing);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Debit due'), findsOneWidget);
-  });
-
-  test('eNACH: bank approving is enough to start a subscription, UPI waiting is not', () {
-    final bank = Autopay.fromJson({'state': 'pending', 'kind': 'enach', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(bank.approving, true);
-    expect(bank.readyForSubscription, true);
-    final upi = Autopay.fromJson({'state': 'pending', 'kind': 'upi', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(upi.approving, false);
-    expect(upi.readyForSubscription, false);
-    final none = Autopay.fromJson({'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(none.readyForSubscription, false);
-  });
-
-  testWidgets('eNACH waiting for the bank: no set-up button, no polling', (t) async {
-    await _show(t, {'state': 'pending', 'kind': 'enach', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(find.text('Your bank is approving it'), findsOneWidget);
-    expect(find.text('Set up autopay'), findsNothing);
-    expect(find.text('Open the autopay page again'), findsNothing);
-  });
-
-  testWidgets('eNACH on: the bank account and a pending debit', (t) async {
-    await _show(t, {
-      'state': 'active', 'kind': 'enach', 'required': true, 'available': true, 'maxAmount': 2000, 'bankAccount': 'XXXXXXXX2828', 'validTill': '2029-11-04',
-      'charges': [{'orderNo': 'G5', 'amount': 60, 'status': 'pending', 'day': '2026-11-05'}],
-      'unpaid': 0,
-    });
-    expect(find.textContaining('bank account XXXXXXXX2828'), findsOneWidget);
-    expect(find.text('Debit due'), findsOneWidget);
-    await t.scrollUntilVisible(find.textContaining('straight from your bank account'), 300);
-    expect(find.textContaining('straight from your bank account'), findsOneWidget);
   });
 
   test('packs: the calendar and autopay answers carry them; old answers still read', () {
@@ -158,15 +128,6 @@ void main() {
     expect(find.text('Each payment covers 45 days'), findsOneWidget);
   });
 
-  testWidgets('from Subscribe: only limits that cover the first payment', (t) async {
-    await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0}, home: const AutopayScreen(forSubscription: true, payment: 4500));
-    expect(find.text('₹2,000'), findsNothing);
-    expect(find.text('₹3,000'), findsNothing);
-    expect(find.text('₹10,000'), findsOneWidget); // 4,500 + room for the fee and price changes
-    expect(find.text('₹15,000'), findsOneWidget);
-    expect(find.textContaining('Last step: set up autopay'), findsOneWidget);
-  });
-
   testWidgets('pack not collected: Try again', (t) async {
     await _show(t, {
       'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000,
@@ -177,6 +138,22 @@ void main() {
     expect(find.text('0 paid deliveries left'), findsOneWidget);
     expect(find.textContaining('could not collect your last payment'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  test('saving a subscription without autopay gives the UPI page and the first amount', () async {
+    final api = Api(client: MockClient((req) async {
+      final b = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(b['period'], {'unit': 'weeks', 'len': 4});
+      return http.Response(jsonEncode({'id': 7, 'url': 'https://pay.easebuzz.in/pay/AK1', 'pack': {'status': 'pending', 'amount': 700, 'days': 28}}), 201);
+    }), base: 'http://test');
+    final r = await api.createSubscription('t', sku: 'M1', qty: 1, plan: SubPlan(frequency: Frequency.daily, start: DateTime(2026, 11, 25)),
+        to: const Customer(name: 'A', phone: '9000000001', address: 'Test street'), period: PackPeriod.fourWeeks);
+    expect(r.id, 7);
+    expect(r.payUrl, 'https://pay.easebuzz.in/pay/AK1');
+    expect(r.amount, 700);
+    final on = Api(client: MockClient((_) async => http.Response(jsonEncode({'id': 8, 'pack': {'status': 'pending', 'amount': 700, 'days': 28}}), 201)), base: 'http://test');
+    expect((await on.createSubscription('t', sku: 'M1', qty: 1, plan: SubPlan(frequency: Frequency.daily, start: DateTime(2026, 11, 25)),
+        to: const Customer(name: 'A', phone: '9000000001', address: 'Test street'))).payUrl, isNull);
   });
 
   test('a 402 from the server carries its code', () async {

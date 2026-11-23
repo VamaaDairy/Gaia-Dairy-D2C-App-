@@ -44,15 +44,15 @@ Future<void> _show(WidgetTester t, Map<String, dynamic> autopay, {Map<String, dy
 }
 
 void main() {
-  testWidgets('a subscriber paying cash is asked to set up autopay', (t) async {
+  testWidgets('nothing paid yet: Pay to start the deliveries', (t) async {
     await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(find.text('Set up autopay'), findsOneWidget);
+    expect(find.text('Pay to start your deliveries'), findsOneWidget);
   });
 
   testWidgets('with paid deliveries: the payment line, no set-up prompt', (t) async {
     await _show(t, {'state': 'active', 'required': true, 'available': true, 'kind': 'upi', 'charges': [], 'unpaid': 0},
         pack: {'daysLeft': 12, 'open': null, 'unpaid': false, 'period': {'unit': 'month', 'len': 1}});
     expect(find.text('12 paid deliveries left'), findsOneWidget);
-    expect(find.text('Set up autopay'), findsNothing);
+    expect(find.text('Pay to start your deliveries'), findsNothing);
   });
 }

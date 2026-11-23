@@ -14,7 +14,6 @@ import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'address_picker_screen.dart';
-import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
 import 'my_calendar_screen.dart';
 
@@ -185,38 +184,22 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       if (picked == null) return;
       to = Customer(name: to.name, phone: to.phone, address: picked.address, pincode: picked.pincode ?? '', lat: picked.lat, lng: picked.lng);
     }
-    // subscriptions are paid by autopay (when the server asks for it): set it up first
+    // subscriptions are paid by UPI Autopay: saving it opens the UPI app, where autopay is approved and the first
+    // period paid in one step (already on: the next payment is simply taken by itself)
     setState(() => _busy = true);
-    var autopay = await ref.read(autopayProvider.notifier).refresh();
-    if (!mounted) return;
-    if (autopay != null && autopay.required && !autopay.readyForSubscription) {
-      setState(() => _busy = false);
-      final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => AutopayScreen(forSubscription: true, payment: _periodTotal(_period ?? autopay?.period ?? PackPeriod.oneMonth).$2)));
-      if (on != true || !mounted) return;
-      autopay = ref.read(autopayProvider).info;
-      setState(() => _busy = true);
-    }
     try {
-      final onAutopay = autopay != null && (autopay.required || autopay.readyForSubscription);
-      await ref.read(subscriptionsProvider.notifier).subscribe(
-          product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList(),
-          period: onAutopay ? (_period ?? autopay.period) : null);
-      final paidBy = autopay != null && autopay.readyForSubscription;
-      messenger.showSnackBar(SnackBar(
-          content: Text(autopay?.approving == true
-              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days) and the first payment goes through.'
-              : paidBy
-                  ? 'Subscription saved. Your first ${(_period ?? autopay.period).label} is paid by autopay; deliveries start once it goes through.'
-                  : 'Subscription started')));
-      if (paidBy) unawaited(ref.read(autopayProvider.notifier).refresh());
+      final r = await ref.read(subscriptionsProvider.notifier).subscribe(
+          product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList(), period: _period);
+      if (r.payUrl != null) {
+        await openPayment(r.payUrl!);
+        messenger.showSnackBar(SnackBar(
+            content: Text('Pay${r.amount != null ? ' ${rupees(r.amount!)}' : ''} in your UPI app. Your deliveries start once it is paid.')));
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Its payment is taken by autopay.')));
+      }
+      unawaited(ref.read(autopayProvider.notifier).refresh());
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
     } on ApiException catch (e) {
-      if (e.code == 'autopay_required' && mounted) {
-        setState(() => _busy = false);
-        // the server wants autopay first (e.g. it was switched on since): set it up, then try once more
-        if (await nav.push<bool>(MaterialPageRoute(builder: (_) => AutopayScreen(forSubscription: true, payment: _periodTotal(_period ?? PackPeriod.oneMonth).$2))) == true && mounted) return _confirm();
-        return;
-      }
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Something went wrong. Please try again.')));
@@ -229,9 +212,8 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     final p = widget.product;
     final (count, cost) = _monthTotal();
     final first = firstEditableLocal();
-    // on autopay (or when the server asks for it) a subscription is paid 30 deliveries at a time
+    // subscriptions are paid by UPI Autopay, a chosen period at a time
     final ap = ref.watch(autopayProvider).info;
-    final autopayOn = ap != null && (ap.required || ap.readyForSubscription);
     final period = _period ?? ap?.period ?? PackPeriod.oneMonth;
     final (payCount, payCost) = _periodTotal(period);
 
@@ -441,7 +423,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               ]),
             ),
           ],
-          if (_subscribe && autopayOn) ...[
+          if (_subscribe) ...[
             rule(),
             label('Pay for'),
             Padding(
@@ -468,12 +450,11 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              autopayOn
-                  ? 'Paid by autopay for ${period.label} at a time. Deliveries start once the first payment goes through. '
+              _subscribe
+                  ? 'Paid by UPI Autopay for ${period.label} at a time: you pay the first in your UPI app now, the next ones are taken by themselves. '
                       'Skipped days are not used up. Skip or change any day from Calendar until 9 PM the evening before. '
                       'Stopping ends the renewal; the deliveries you paid for still come. Items may vary slightly in size and weight.'
-                  : 'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
-                      'Items may vary slightly in size and weight.',
+                  : 'Items may vary slightly in size and weight.',
               style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
             ),
           ),
@@ -514,9 +495,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
                   : FittedBox(
                       child: Text(!_subscribe
                           ? 'ADD TO CART · ${rupees(p.price * _qty)}'
-                          : autopayOn && !ap.readyForSubscription
-                              ? 'SUBSCRIBE WITH AUTOPAY'
-                              : 'CONFIRM SUBSCRIPTION')),
+                          : ap?.active == true
+                              ? 'CONFIRM SUBSCRIPTION'
+                              : 'SUBSCRIBE & PAY WITH UPI')),
             ),
           ),
         ]),

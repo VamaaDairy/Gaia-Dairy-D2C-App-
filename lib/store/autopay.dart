@@ -60,14 +60,17 @@ class AutopayStore extends Notifier<AutopayState> {
     state = AutopayState(info: await _api.retryAutopay(t));
   }
 
-  /// Opens Easebuzz's page, where the customer approves the mandate in their UPI app.
-  /// Throws [ApiException] when it cannot start.
-  Future<void> setUp(int maxAmount) async {
+  /// Opens the UPI app (Easebuzz's page) to approve autopay and pay the first period. Throws [ApiException].
+  Future<void> pay() async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in again.');
-    final url = await _api.startAutopay(t, maxAmount: maxAmount);
-    final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    if (!ok) throw ApiException('Could not open the autopay page. Please try again.');
-    state = AutopayState(info: state.info);
+    await openPayment(await _api.payAutopay(t));
+  }
+}
+
+/// Opens the payment page in the UPI app / browser. Throws [ApiException] when it cannot.
+Future<void> openPayment(String url) async {
+  if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
+    throw ApiException('Could not open the payment. Please try again.');
   }
 }
