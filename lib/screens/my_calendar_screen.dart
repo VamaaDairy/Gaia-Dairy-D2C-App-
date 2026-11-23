@@ -544,7 +544,8 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
             // the subscription's payment (autopay): what is paid, what is next - tap for the details
             if (subs.calendar?.pack case final pack?)
               _PackLine(pack: pack, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
-            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending')
+            // a subscription from before autopay (paid in cash) needs it set up to keep getting deliveries
+            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.required && a.available && subs.subscriptions.isNotEmpty))
               _PaymentLink(a: a, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))),
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
@@ -660,8 +661,15 @@ class _PaymentLink extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
           child: Row(children: [
             Expanded(
-              child: Text(a.approving ? 'Autopay: your bank is approving it' : a.active ? 'Autopay is on' : 'Autopay: waiting for your approval',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink)),
+              child: a.active || a.state == 'pending'
+                  ? Text(a.approving ? 'Autopay: your bank is approving it' : a.active ? 'Autopay is on' : 'Autopay: waiting for your approval',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink))
+                  : const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Set up autopay', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.danger)),
+                      SizedBox(height: 2),
+                      Text('Subscriptions are paid by autopay now - no cash. Set it up to keep getting your deliveries.',
+                          style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+                    ]),
             ),
             const Icon(Icons.chevron_right_rounded, color: Brand.muted),
           ]),
