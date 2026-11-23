@@ -133,9 +133,29 @@ void main() {
     });
     expect(find.text('3 paid deliveries left'), findsOneWidget);
     expect(find.textContaining('Next payment: ₹1,500 for 30 deliveries'), findsOneWidget);
+    expect(find.text('Each payment covers 1 month'), findsOneWidget); // the default when the server sends none
+    expect(find.text('Change'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
     await t.scrollUntilVisible(find.text('30 deliveries'), 300);
     expect(find.text('30 deliveries'), findsOneWidget);
+  });
+
+  test('period: labels, ends and the server\'s answer', () {
+    expect(PackPeriod.fourWeeks.label, '4 weeks');
+    expect(const PackPeriod('days', 45).label, '45 days');
+    expect(PackPeriod.fourWeeks.end(DateTime(2027, 1, 1)), DateTime(2027, 1, 29));
+    expect(PackPeriod.oneMonth.end(DateTime(2027, 1, 15)), DateTime(2027, 2, 15));
+    expect(PackPeriod.oneMonth.end(DateTime(2027, 1, 31)), DateTime(2027, 3, 1));
+    expect(Autopay.fromJson({'state': 'active', 'period': {'unit': 'weeks', 'len': 4}, 'charges': []}).period, PackPeriod.fourWeeks);
+    expect(Autopay.fromJson({'state': 'active', 'charges': []}).period, PackPeriod.oneMonth);
+  });
+
+  testWidgets('pack card: the chosen period', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'period': {'unit': 'days', 'len': 45},
+      'pack': {'daysLeft': 10, 'open': null, 'unpaid': false}, 'charges': [], 'unpaid': 0,
+    });
+    expect(find.text('Each payment covers 45 days'), findsOneWidget);
   });
 
   testWidgets('pack not collected: Try again', (t) async {

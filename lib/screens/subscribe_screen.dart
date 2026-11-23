@@ -40,6 +40,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
   final Set<DateTime> _removed = {};
   bool _busy = false;
 
+  /// On autopay: how long the first payment (and every renewal) covers. Starts at the customer's last choice.
+  PackPeriod? _period;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +55,27 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
   SubPlan get _plan => SubPlan(frequency: _freq, start: _start, end: _end, weekdays: _weekdays, everyN: _n);
 
   bool _isOn(DateTime d) => _plan.due(d) && !_removed.contains(dayOnly(d));
+
+  /// The first delivery of the plan (where a paid period starts), or null when none in the next year.
+  DateTime? _firstDelivery() {
+    for (var i = 0; i < 400; i++) {
+      final d = DateTime(_start.year, _start.month, _start.day + i);
+      if (_isOn(d)) return d;
+    }
+    return null;
+  }
+
+  /// How many deliveries the chosen period holds, and about what they cost (before any delivery fee).
+  (int, double) _periodTotal(PackPeriod p) {
+    final first = _firstDelivery();
+    if (first == null) return (0, 0);
+    final end = p.end(first);
+    var n = 0;
+    for (var d = first; d.isBefore(end); d = DateTime(d.year, d.month, d.day + 1)) {
+      if (_isOn(d)) n++;
+    }
+    return (n, n * _qty * widget.product.price);
+  }
 
   /// How many deliveries and what they cost in the month on screen.
   (int, double) _monthTotal() {
@@ -173,13 +197,16 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       setState(() => _busy = true);
     }
     try {
-      await ref.read(subscriptionsProvider.notifier).subscribe(product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList());
+      final onAutopay = autopay != null && (autopay.required || autopay.readyForSubscription);
+      await ref.read(subscriptionsProvider.notifier).subscribe(
+          product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList(),
+          period: onAutopay ? (_period ?? autopay.period) : null);
       final paidBy = autopay != null && autopay.readyForSubscription;
       messenger.showSnackBar(SnackBar(
           content: Text(autopay?.approving == true
-              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days) and the first 30 are paid.'
+              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days) and the first payment goes through.'
               : paidBy
-                  ? 'Subscription saved. The first 30 deliveries are paid by autopay; deliveries start once it goes through.'
+                  ? 'Subscription saved. Your first ${(_period ?? autopay.period).label} is paid by autopay; deliveries start once it goes through.'
                   : 'Subscription started')));
       if (paidBy) unawaited(ref.read(autopayProvider.notifier).refresh());
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
@@ -205,6 +232,8 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     // on autopay (or when the server asks for it) a subscription is paid 30 deliveries at a time
     final ap = ref.watch(autopayProvider).info;
     final autopayOn = ap != null && (ap.required || ap.readyForSubscription);
+    final period = _period ?? ap?.period ?? PackPeriod.oneMonth;
+    final (payCount, payCost) = _periodTotal(period);
 
     Widget label(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -412,6 +441,27 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               ]),
             ),
           ],
+          if (_subscribe && autopayOn) ...[
+            rule(),
+            label('Pay for'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: PackPeriodChoice(value: period, from: _firstDelivery() ?? _start, onChanged: (p) => setState(() => _period = p)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                      payCount == 0
+                          ? 'No deliveries in this period with this plan.'
+                          : '$payCount ${payCount == 1 ? 'delivery' : 'deliveries'} paid at once by autopay, then again every ${period.label}',
+                      style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+                ),
+                if (payCount > 0) Text('≈ ${rupees(payCost)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ],
           rule(),
 
           // the small print, and what the product is
@@ -419,7 +469,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
               autopayOn
-                  ? 'Paid by autopay, 30 deliveries at a time${count > 0 ? ' (about ${rupees(cost / count * 30)} for 30)' : ''}. Deliveries start once the first payment goes through. '
+                  ? 'Paid by autopay for ${period.label} at a time. Deliveries start once the first payment goes through. '
                       'Skipped days are not used up. Skip or change any day from Calendar until 9 PM the evening before. '
                       'Stopping ends the renewal; the deliveries you paid for still come. Items may vary slightly in size and weight.'
                   : 'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '

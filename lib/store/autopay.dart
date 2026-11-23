@@ -46,6 +46,13 @@ class AutopayStore extends Notifier<AutopayState> {
     return state.info;
   }
 
+  /// How long each subscription payment covers from the next one on. Throws [ApiException] (e.g. above the limit).
+  Future<void> setPeriod(PackPeriod p) async {
+    final t = _token;
+    if (t == null) throw ApiException('Please sign in again.');
+    state = AutopayState(info: await _api.setPackPeriod(t, p));
+  }
+
   /// Try again after a pack could not be collected. Throws [ApiException] when it cannot.
   Future<void> retry() async {
     final t = _token;

@@ -613,8 +613,8 @@ class _PackLine extends StatelessWidget {
         : o != null
             ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
             : pack.paidTill != null
-                ? 'Paid till ${niceDate(pack.paidTill!)}. The next 30 are paid by themselves a few days before.'
-                : 'The next 30 are paid by autopay a few days before these run out.';
+                ? 'Paid till ${niceDate(pack.paidTill!)}. The next ${pack.period?.label ?? 'period'} is paid by itself a few days before.'
+                : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

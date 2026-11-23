@@ -623,10 +623,56 @@ class SubCalendar {
       );
 }
 
-/// Subscriptions on autopay are paid 30 deliveries at a time ("a pack"). Skipped days use none, so a pack lasts until
+/// How long one subscription payment covers: weeks, months, or a number of days (up to a date the customer picked).
+class PackPeriod {
+  const PackPeriod(this.unit, this.len);
+  static const fourWeeks = PackPeriod('weeks', 4);
+  static const oneMonth = PackPeriod('month', 1);
+  static const threeMonths = PackPeriod('month', 3);
+
+  /// weeks, month, days
+  final String unit;
+  final int len;
+
+  String get label => switch (unit) {
+        'weeks' => len == 1 ? '1 week' : '$len weeks',
+        'month' => len == 1 ? '1 month' : '$len months',
+        _ => '$len days',
+      };
+
+  /// The first day after a period that starts on [start] (a month keeps its day; 31 Jan runs to the end of February).
+  DateTime end(DateTime start) {
+    switch (unit) {
+      case 'weeks':
+        return DateTime(start.year, start.month, start.day + 7 * len);
+      case 'month':
+        final last = DateTime(start.year, start.month + len + 1, 0).day;
+        return start.day > last ? DateTime(start.year, start.month + len, last + 1) : DateTime(start.year, start.month + len, start.day);
+      default:
+        return DateTime(start.year, start.month, start.day + len);
+    }
+  }
+
+  Map<String, Object> toJson() => {'unit': unit, 'len': len};
+  @override
+  bool operator ==(Object other) => other is PackPeriod && other.unit == unit && other.len == len;
+  @override
+  int get hashCode => Object.hash(unit, len);
+
+  static PackPeriod? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final u = j['unit'], l = j['len'];
+    return u is String && l is num ? PackPeriod(u, l.toInt()) : null;
+  }
+}
+
+/// Subscriptions on autopay are paid a period at a time ("a pack"): every delivery the plan makes in it. Skipped days use none, so a pack lasts until
 /// its deliveries are done; the next one is debited a few days before they run out.
 class SubPack {
-  const SubPack({required this.daysLeft, this.paidTill, this.open, this.unpaid = false});
+  const SubPack({required this.daysLeft, this.paidTill, this.open, this.unpaid = false, this.period});
+
+  /// how long each payment covers
+  final PackPeriod? period;
 
   /// paid deliveries still to come
   final int daysLeft;
@@ -645,6 +691,7 @@ class SubPack {
         paidTill: j['paidTill'] is String ? parseYmd(j['paidTill'] as String) : null,
         open: j['open'] is Map<String, dynamic> ? PackPayment.fromJson(j['open'] as Map<String, dynamic>) : null,
         unpaid: j['unpaid'] == true,
+        period: PackPeriod.fromJson(j['period']),
       );
 }
 
@@ -664,7 +711,7 @@ class PackPayment {
 /// Autopay for subscriptions: UPI Autopay (the bank is told a day ahead, then the day's deliveries are debited) or
 /// eNACH from the customer's bank account (debited after delivery, no notice; the bank approves it in up to 2 days).
 class Autopay {
-  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0, this.pack});
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0, this.pack, this.period = PackPeriod.oneMonth});
 
   /// none (not set up or stopped), pending (waiting for the UPI app), active
   final String state;
@@ -688,8 +735,11 @@ class Autopay {
   /// What could not be collected after the retries: the customer pays it in the app.
   final double unpaid;
 
-  /// Subscription packs (30 deliveries at a time): null until the first one.
+  /// Subscription packs (a period at a time): null until the first one.
   final SubPack? pack;
+
+  /// How long each subscription payment covers (the customer's choice).
+  final PackPeriod period;
 
   bool get active => state == 'active';
 
@@ -714,6 +764,7 @@ class Autopay {
         charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
         unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,
         pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
+        period: PackPeriod.fromJson(j['period']) ?? PackPeriod.oneMonth,
       );
 }
 

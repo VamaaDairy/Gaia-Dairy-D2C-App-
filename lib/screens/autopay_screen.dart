@@ -9,7 +9,7 @@ import '../store/autopay.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../milk_loader.dart';
-import '../subscription_widgets.dart' show niceDate;
+import '../subscription_widgets.dart' show PackPeriodChoice, niceDate;
 
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -90,6 +90,38 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
     if (mounted) setState(() => _busy = false);
   }
 
+  /// How long each payment covers, from the next one on.
+  Future<void> _changePeriod(Autopay a) async {
+    var picked = a.period;
+    final from = a.pack?.paidTill ?? DateTime.now();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Pay for', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text('Each payment covers every delivery in this period. It applies from your next payment.', style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+            const SizedBox(height: 14),
+            PackPeriodChoice(value: picked, from: from, onChanged: (p) => set(() => picked = p)),
+            const SizedBox(height: 20),
+            SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))),
+          ]),
+        ),
+      ),
+    );
+    if (ok != true || picked == a.period || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(autopayProvider.notifier).setPeriod(picked);
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _setUp() async {
     setState(() => _busy = true);
     try {
@@ -117,7 +149,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
           _Status(a: a),
           if (a.pack != null) ...[
             const SizedBox(height: 12),
-            _PackCard(pack: a.pack!, busy: _busy, onRetry: a.active ? _retry : null),
+            _PackCard(pack: a.pack!, period: a.period, busy: _busy, onRetry: a.active ? _retry : null, onPeriod: () => _changePeriod(a)),
           ],
           const SizedBox(height: 18),
           if (!a.active && !a.approving) ..._setUpPart(a),
@@ -208,9 +240,11 @@ class _Status extends StatelessWidget {
 
 /// The paid deliveries left, the next payment, and "Try again" when the last one could not be collected.
 class _PackCard extends StatelessWidget {
-  const _PackCard({required this.pack, required this.busy, this.onRetry});
+  const _PackCard({required this.pack, required this.period, required this.busy, required this.onPeriod, this.onRetry});
   final SubPack pack;
+  final PackPeriod period;
   final bool busy;
+  final VoidCallback onPeriod;
   final VoidCallback? onRetry;
 
   @override
@@ -235,6 +269,11 @@ class _PackCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(next, style: const TextStyle(fontSize: 13.5, color: Brand.ink, height: 1.35)),
         ],
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: Text('Each payment covers ${period.label}', style: const TextStyle(fontSize: 13.5, color: Brand.ink))),
+          TextButton(onPressed: busy ? null : onPeriod, child: const Text('Change')),
+        ]),
         if (pack.unpaid) ...[
           const SizedBox(height: 10),
           const Text('We could not collect your last payment. Deliveries stop once the paid ones are used.',

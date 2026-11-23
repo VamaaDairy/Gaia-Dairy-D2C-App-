@@ -216,7 +216,8 @@ class Api {
     return jsonEncode(j);
   }
 
-  Future<int> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const []}) async {
+  /// [period]: on autopay, how long each payment covers (null keeps the customer's last choice).
+  Future<int> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) async {
     final j = await _send(() => _http.post(_u('/subscriptions'),
         headers: _bearer(token),
         body: jsonEncode({
@@ -234,12 +235,17 @@ class Api {
           'lat': to.lat,
           'lng': to.lng,
           'skipDays': [for (final d in skipDays) ymd(d)],
+          if (period != null) 'period': period.toJson(),
         })));
     return (j['id'] as num).toInt();
   }
 
   /// The customer's UPI Autopay (subscriptions are paid by it): state, limit, recent charges.
   Future<Autopay> autopay(String token) async => Autopay.fromJson(await _send(() => _http.get(_u('/autopay'), headers: _bearer(token))));
+
+  /// How long each subscription payment covers, from the next one on. Returns the autopay state.
+  Future<Autopay> setPackPeriod(String token, PackPeriod p) async =>
+      Autopay.fromJson(await _send(() => _http.put(_u('/autopay/period'), headers: _bearer(token), body: jsonEncode(p.toJson()))));
 
   /// "Try again" after a subscription pack could not be collected: raises the next one. Returns the autopay state.
   Future<Autopay> retryAutopay(String token) async => Autopay.fromJson(await _send(() => _http.post(_u('/autopay/retry'), headers: _bearer(token))));
