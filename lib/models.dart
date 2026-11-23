@@ -615,9 +615,10 @@ class SubCalendar {
       );
 }
 
-/// UPI Autopay for subscriptions: the bank is told a day ahead, then the day's deliveries are debited.
+/// Autopay for subscriptions: UPI Autopay (the bank is told a day ahead, then the day's deliveries are debited) or
+/// eNACH from the customer's bank account (debited after delivery, no notice; the bank approves it in up to 2 days).
 class Autopay {
-  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.upiHandle, this.validTill, this.charges = const [], this.unpaid = 0});
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.kind, this.upiHandle, this.bankAccount, this.validTill, this.charges = const [], this.unpaid = 0});
 
   /// none (not set up or stopped), pending (waiting for the UPI app), active
   final String state;
@@ -628,7 +629,13 @@ class Autopay {
   /// Autopay can be set up right now.
   final bool available;
   final double? maxAmount;
+
+  /// 'upi' or 'enach'; null until the customer has picked one on Easebuzz's page
+  final String? kind;
   final String? upiHandle;
+
+  /// eNACH: the bank account, masked
+  final String? bankAccount;
   final String? validTill;
   final List<AutopayCharge> charges;
 
@@ -637,12 +644,23 @@ class Autopay {
 
   bool get active => state == 'active';
 
+  bool get bank => kind == 'enach';
+
+  /// An eNACH mandate the bank is still approving: a subscription can already be started (deliveries begin once
+  /// it is approved).
+  bool get approving => state == 'pending' && bank;
+
+  /// Enough to start a subscription.
+  bool get readyForSubscription => active || approving;
+
   factory Autopay.fromJson(Map<String, dynamic> j) => Autopay(
         state: (j['state'] as String?) ?? 'none',
         required: j['required'] == true,
         available: j['available'] == true,
         maxAmount: (j['maxAmount'] as num?)?.toDouble(),
+        kind: j['kind'] as String?,
         upiHandle: j['upiHandle'] as String?,
+        bankAccount: j['bankAccount'] as String?,
         validTill: j['validTill'] as String?,
         charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
         unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,

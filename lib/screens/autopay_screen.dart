@@ -20,8 +20,9 @@ String _nice(String ymd, {bool year = false}) {
   return year ? '${d.day} ${_mon[d.month - 1]} ${d.year}' : '${_wd[d.weekday - 1]}, ${d.day} ${_mon[d.month - 1]}';
 }
 
-/// UPI Autopay for subscriptions: set it up (approved once in the customer's UPI app), see its state and the
-/// recent debits. Pops with true when autopay is active (the Subscribe screen waits for that).
+/// Autopay for subscriptions: set it up (UPI Autopay approved in the customer's UPI app, or eNACH from their bank
+/// account), see its state and the recent debits. Pops with true when autopay is active, or when an eNACH mandate is
+/// with the bank (the Subscribe screen waits for that: the subscription can start, deliveries follow the approval).
 class AutopayScreen extends ConsumerStatefulWidget {
   const AutopayScreen({super.key, this.forSubscription = false});
 
@@ -61,13 +62,13 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
   Future<void> _load() async {
     final info = await ref.read(autopayProvider.notifier).refresh();
     if (!mounted) return;
-    if (info?.active == true && widget.forSubscription) {
+    if (info?.readyForSubscription == true && widget.forSubscription) {
       Navigator.of(context).pop(true);
       return;
     }
-    // waiting for the UPI app: check again every few seconds for a couple of minutes
+    // waiting for the UPI app: check again every few seconds for a couple of minutes (a bank takes days: no polling)
     _poll?.cancel();
-    if (info?.state == 'pending') {
+    if (info?.state == 'pending' && info?.approving != true) {
       var n = 0;
       _poll = Timer.periodic(const Duration(seconds: 5), (t) {
         if (++n > 24) t.cancel();
@@ -102,27 +103,27 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
           _Status(a: a),
           const SizedBox(height: 18),
-          if (!a.active) ..._setUpPart(a),
+          if (!a.active && !a.approving) ..._setUpPart(a),
           if (a.unpaid > 0) _UnpaidCard(amount: a.unpaid),
           const SizedBox(height: 18),
-          const _HowItWorks(),
+          _HowItWorks(bank: a.bank),
           if (a.charges.isNotEmpty) ...[
             const SizedBox(height: 22),
             const Text('Recent payments', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink)),
             const SizedBox(height: 8),
-            for (final c in a.charges) _ChargeRow(c: c),
+            for (final c in a.charges) _ChargeRow(c: c, bank: a.bank),
           ],
         ]),
       );
     }
-    return Scaffold(appBar: AppBar(title: const Text('UPI Autopay')), body: body);
+    return Scaffold(appBar: AppBar(title: const Text('Autopay')), body: body);
   }
 
   List<Widget> _setUpPart(Autopay a) => [
         if (widget.forSubscription)
           const Padding(
             padding: EdgeInsets.only(bottom: 14),
-            child: Text('Subscriptions are paid by UPI Autopay - no cash at the door. Set it up once and your subscription starts.',
+            child: Text('Subscriptions are paid by autopay - no cash at the door. Set it up once and your subscription starts.',
                 style: TextStyle(fontSize: 15, color: Brand.ink, height: 1.4)),
           ),
         const Text('Daily limit', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink)),
@@ -147,13 +148,13 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
           child: FilledButton.icon(
             onPressed: _busy || !a.available ? null : _setUp,
             icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.account_balance_rounded),
-            label: Text(a.state == 'pending' ? 'Open the UPI app again' : 'Set up UPI Autopay'),
+            label: Text(a.state == 'pending' ? 'Open the autopay page again' : 'Set up autopay'),
           ),
         ),
         if (!a.available)
           const Padding(padding: EdgeInsets.only(top: 8), child: Text('Autopay is not available right now. Please try again later.', style: TextStyle(color: Brand.muted, fontSize: 13))),
         const SizedBox(height: 8),
-        const Text('You approve it once in your UPI app (PhonePe, Google Pay, Paytm, BHIM ...). Cancel any time from the same app.',
+        const Text('Pick UPI (approve once in PhonePe, Google Pay, Paytm, BHIM ...) or your bank account (approve with net banking or a debit card; the bank takes up to 2 days).',
             style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.4)),
       ];
 }
@@ -165,7 +166,8 @@ class _Status extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color, title, text) = switch (a.state) {
-      'active' => (Icons.verified_rounded, Brand.gaiaGreen, 'Autopay is on', 'Up to ${rupees(a.maxAmount ?? 0)} a day${a.upiHandle != null ? ' from ${a.upiHandle}' : ''}${a.validTill != null ? ', valid till ${_nice(a.validTill!, year: true)}' : ''}.'),
+      'active' => (Icons.verified_rounded, Brand.gaiaGreen, 'Autopay is on', 'Up to ${rupees(a.maxAmount ?? 0)} a day${_from(a)}${a.validTill != null ? ', valid till ${_nice(a.validTill!, year: true)}' : ''}.'),
+      'pending' when a.bank => (Icons.hourglass_top_rounded, Brand.accent, 'Your bank is approving it', 'Banks take up to 2 days. Your subscription starts as soon as it is approved; we will let you know.'),
       'pending' => (Icons.hourglass_top_rounded, Brand.accent, 'Waiting for your UPI app', 'Approve the request in your UPI app. This page updates by itself.'),
       _ => (Icons.account_balance_wallet_outlined, Brand.muted, 'Autopay is off', 'Set it up once and your subscription is paid automatically, only for what is delivered.'),
     };
@@ -185,6 +187,11 @@ class _Status extends StatelessWidget {
       ]),
     );
   }
+}
+
+String _from(Autopay a) {
+  final who = a.bank ? a.bankAccount : a.upiHandle;
+  return who != null && who.isNotEmpty ? ' from ${a.bank ? 'bank account ' : ''}$who' : '';
 }
 
 class _UnpaidCard extends StatelessWidget {
@@ -208,7 +215,8 @@ class _UnpaidCard extends StatelessWidget {
 }
 
 class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
+  const _HowItWorks({required this.bank});
+  final bool bank;
 
   @override
   Widget build(BuildContext context) {
@@ -224,16 +232,22 @@ class _HowItWorks extends StatelessWidget {
       const Text('How it works', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink)),
       const SizedBox(height: 10),
       step(Icons.local_shipping_outlined, 'We deliver your subscription. Skipped days and vacations cost nothing.'),
-      step(Icons.notifications_active_outlined, 'That evening your bank tells you the amount for the day.'),
-      step(Icons.account_balance_outlined, 'The next evening it is debited from your account through UPI Autopay.'),
-      step(Icons.cancel_outlined, 'Stop any time: cancel the autopay in your UPI app.'),
+      if (bank) ...[
+        step(Icons.account_balance_outlined, 'That evening the amount is sent to your bank; it is debited from your account the next morning.'),
+        step(Icons.cancel_outlined, 'Stop any time: cancel the autopay with your bank.'),
+      ] else ...[
+        step(Icons.notifications_active_outlined, 'That evening your bank tells you the amount for the day.'),
+        step(Icons.account_balance_outlined, 'The next evening it is debited from your account through UPI Autopay.'),
+        step(Icons.cancel_outlined, 'Stop any time: cancel the autopay in your UPI app.'),
+      ],
     ]);
   }
 }
 
 class _ChargeRow extends StatelessWidget {
-  const _ChargeRow({required this.c});
+  const _ChargeRow({required this.c, required this.bank});
   final AutopayCharge c;
+  final bool bank;
 
   @override
   Widget build(BuildContext context) {
@@ -241,6 +255,7 @@ class _ChargeRow extends StatelessWidget {
       'paid' => ('Paid', Brand.gaiaGreen),
       'unpaid' => ('Not collected', Brand.danger),
       'notified' || 'presenting' => ('Debit due', Brand.accent),
+      'pending' when bank => ('Debit due', Brand.accent),
       _ => ('Bank to be notified', Brand.muted),
     };
     return Padding(

@@ -122,7 +122,7 @@ String amountInWords(double n) {
 }
 
 String _paymentLabel(Order o) {
-  final how = switch (o.paymentMethod) { 'online' => 'Online', 'autopay' => 'UPI Autopay', _ => 'Cash' };
+  final how = switch (o.paymentMethod) { 'online' => 'Online', 'autopay' => 'Autopay', _ => 'Cash' };
   return switch (o.paymentStatus) { 'paid' => '$how - paid', 'refunded' => '$how - refunded', _ => '$how - unpaid' };
 }
 

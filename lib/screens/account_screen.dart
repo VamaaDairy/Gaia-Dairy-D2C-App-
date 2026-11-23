@@ -159,8 +159,8 @@ class AccountScreen extends ConsumerWidget {
           if (showAutopay)
             _Row(
               icon: Icons.account_balance_outlined,
-              title: 'UPI Autopay',
-              subtitle: autopay.info!.unpaid > 0 ? '${rupees(autopay.info!.unpaid)} not collected' : (autopay.info!.active ? 'On - your subscription pays itself' : 'Off - set it up for subscriptions'),
+              title: 'Autopay',
+              subtitle: autopay.info!.unpaid > 0 ? '${rupees(autopay.info!.unpaid)} not collected' : (autopay.info!.active ? 'On - your subscription pays itself' : autopay.info!.approving ? 'Your bank is approving it' : 'Off - set it up for subscriptions'),
               onTap: () => _go(context, const AutopayScreen()),
             ),
           if (acc.signedIn) ...[

@@ -150,19 +150,23 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       if (picked == null) return;
       to = Customer(name: to.name, phone: to.phone, address: picked.address, pincode: picked.pincode ?? '', lat: picked.lat, lng: picked.lng);
     }
-    // subscriptions are paid by UPI Autopay (when the server asks for it): set it up first
+    // subscriptions are paid by autopay (when the server asks for it): set it up first
     setState(() => _busy = true);
-    final autopay = await ref.read(autopayProvider.notifier).refresh();
+    var autopay = await ref.read(autopayProvider.notifier).refresh();
     if (!mounted) return;
-    if (autopay != null && autopay.required && !autopay.active) {
+    if (autopay != null && autopay.required && !autopay.readyForSubscription) {
       setState(() => _busy = false);
       final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true)));
       if (on != true || !mounted) return;
+      autopay = ref.read(autopayProvider).info;
       setState(() => _busy = true);
     }
     try {
       await ref.read(subscriptionsProvider.notifier).subscribe(product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList());
-      messenger.showSnackBar(const SnackBar(content: Text('Subscription started')));
+      messenger.showSnackBar(SnackBar(
+          content: Text(autopay?.approving == true
+              ? 'Subscription saved. Deliveries start once your bank approves the autopay (up to 2 days).'
+              : 'Subscription started')));
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
     } on ApiException catch (e) {
       if (e.code == 'autopay_required' && mounted) {

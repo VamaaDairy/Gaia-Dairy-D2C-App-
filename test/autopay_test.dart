@@ -44,7 +44,7 @@ void main() {
   testWidgets('off: limits and the set-up button', (t) async {
     await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Autopay is off'), findsOneWidget);
-    expect(find.text('Set up UPI Autopay'), findsOneWidget);
+    expect(find.text('Set up autopay'), findsOneWidget);
     for (final l in ['₹500', '₹1,000', '₹2,000', '₹5,000']) {
       expect(find.text(l), findsOneWidget);
     }
@@ -54,7 +54,7 @@ void main() {
   testWidgets('waiting for the UPI app', (t) async {
     await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Waiting for your UPI app'), findsOneWidget);
-    expect(find.text('Open the UPI app again'), findsOneWidget);
+    expect(find.text('Open the autopay page again'), findsOneWidget);
     await t.pumpWidget(const SizedBox()); // stop its polling timer
   });
 
@@ -69,9 +69,38 @@ void main() {
     });
     expect(find.text('Autopay is on'), findsOneWidget);
     expect(find.textContaining('me@upi'), findsOneWidget);
-    expect(find.text('Set up UPI Autopay'), findsNothing);
+    expect(find.text('Set up autopay'), findsNothing);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Debit due'), findsOneWidget);
+  });
+
+  test('eNACH: bank approving is enough to start a subscription, UPI waiting is not', () {
+    final bank = Autopay.fromJson({'state': 'pending', 'kind': 'enach', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(bank.approving, true);
+    expect(bank.readyForSubscription, true);
+    final upi = Autopay.fromJson({'state': 'pending', 'kind': 'upi', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(upi.approving, false);
+    expect(upi.readyForSubscription, false);
+    final none = Autopay.fromJson({'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(none.readyForSubscription, false);
+  });
+
+  testWidgets('eNACH waiting for the bank: no set-up button, no polling', (t) async {
+    await _show(t, {'state': 'pending', 'kind': 'enach', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    expect(find.text('Your bank is approving it'), findsOneWidget);
+    expect(find.text('Set up autopay'), findsNothing);
+    expect(find.text('Open the autopay page again'), findsNothing);
+  });
+
+  testWidgets('eNACH on: the bank account and a pending debit', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'enach', 'required': true, 'available': true, 'maxAmount': 2000, 'bankAccount': 'XXXXXXXX2828', 'validTill': '2029-11-04',
+      'charges': [{'orderNo': 'G5', 'amount': 60, 'status': 'pending', 'day': '2026-11-05'}],
+      'unpaid': 0,
+    });
+    expect(find.textContaining('bank account XXXXXXXX2828'), findsOneWidget);
+    expect(find.text('Debit due'), findsOneWidget);
+    expect(find.textContaining('debited from your account the next morning'), findsOneWidget);
   });
 
   testWidgets('unpaid after the retries is shown', (t) async {
