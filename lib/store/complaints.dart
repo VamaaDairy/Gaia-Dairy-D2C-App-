@@ -22,17 +22,15 @@ class ShopComplaints implements ComplaintBackend {
   @override
   Future<Complaint?> raise({
     required String orderRef,
-    required String category,
+    required String kind,
+    String? issue,
     required String description,
-    required List<({String sku, num qty})> lines,
+    required List<ComplaintPick> lines,
     required List<String> photos,
   }) async {
     final j = await _ref.read(apiProvider).raiseComplaint(_token, {
       'orderNo': orderRef,
-      'category': category,
-      'description': description,
-      'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty}],
-      'photos': photos,
+      ...complaintBody(kind: kind, issue: issue, description: description, lines: lines, photos: photos),
     });
     final c = j['complaint'];
     return c is Map<String, dynamic> ? Complaint.fromJson(c) : null;
