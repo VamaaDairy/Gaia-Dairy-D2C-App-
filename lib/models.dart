@@ -432,8 +432,8 @@ class ShopBanner {
   }
 }
 
-/// Shown until the server has banners to give (e.g. an older backend without /banners).
-/// Keep in step with the seed in db/049_shop_banner.sql.
+/// The Gaia app's own banners, for customers at home. They always run after the banners the office puts up in
+/// the Dashboard (so the carousel is never empty), and they are not the Distributors or Salesforce app's.
 const defaultBanners = [
   ShopBanner(id: -1, title: 'Farm-fresh goodness at your doorstep', subtitle: 'Antibiotic free. Untouched by hand.', bgColor: Color(0xFF2F3992)),
   ShopBanner(id: -2, title: 'Quality products curated for your healthy routine', subtitle: 'Gaia Toned Milk, packed fresh every morning', cta: 'Order milk', sku: '1003', bgColor: Color(0xFF3A44A0)),

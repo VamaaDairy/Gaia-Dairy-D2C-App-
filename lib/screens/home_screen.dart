@@ -263,7 +263,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     return [
       // the marketing banners, moving, edge to edge along the top, then the website's navy trust band
       if (!searching) ...[
-        if (catalog.banners.isNotEmpty) SliverToBoxAdapter(child: BannerCarousel(banners: catalog.banners, fullBleed: true, onOpenCategory: widget.onOpenCategory)),
+        SliverToBoxAdapter(child: BannerCarousel(banners: [...catalog.banners, ...defaultBanners], fullBleed: true, onOpenCategory: widget.onOpenCategory)),
         SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: catalog.banners.isEmpty ? 0 : 18), child: const TrustBand())),
       ],
       if (!searching && catalog.categories.length > 1) ...[

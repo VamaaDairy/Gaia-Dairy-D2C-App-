@@ -95,7 +95,7 @@ class CatalogStore extends Notifier<CatalogData> {
       final raw = prefs.getString(_bannersKey);
       if (raw != null) banners = ref.read(apiProvider).parseBanners(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {}
-    return CatalogData(catalog: catalog, banners: banners ?? (catalog == null ? const [] : defaultBanners), offers: offers ?? const []);
+    return CatalogData(catalog: catalog, banners: banners ?? const [], offers: offers ?? const []);
   }
 
   bool get _fresh => state.fetchedAt != null && DateTime.now().difference(state.fetchedAt!) < staleAfter;
@@ -125,8 +125,6 @@ class CatalogStore extends Notifier<CatalogData> {
         next = next.copyWith(banners: api.parseBanners(jsonDecode(b.raw!) as Map<String, dynamic>));
         await prefs.setString(_bannersKey, b.raw!);
         if (b.etag != null) await prefs.setString(_bannersTagKey, b.etag!);
-      } else if (b == null && next.banners.isEmpty) {
-        next = next.copyWith(banners: defaultBanners); // older backend without banners
       }
       final o = await offersCall;
       if (o is ({String? raw, String? etag, bool unchanged}) && !o.unchanged && o.raw != null) {
