@@ -115,21 +115,21 @@ class MilkBottlePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeWidth = math.max(1.2, w * 0.04)
-      ..color = const Color(0xFF9AA2C4));
+      ..color = const Color(0xFF2F3992));
     // shine down the empty neck and the body's edge
     final shine = Paint()
       ..color = Colors.white
       ..strokeCap = StrokeCap.round
       ..strokeWidth = w * 0.06;
     canvas.drawLine(Offset(cx - neckW * 0.22, capH + lipH + h * 0.03), Offset(cx - neckW * 0.26, neckBottom), shine);
-    canvas.drawLine(Offset(w - g * 1.6, bodyTop + h * 0.05), Offset(w - g * 1.6, h - r), shine..color = const Color(0xFFD3D7E8));
+    canvas.drawLine(Offset(w - g * 1.6, bodyTop + h * 0.05), Offset(w - g * 1.6, h - r), shine..color = const Color(0xFFD6CFAE));
 
     // the rim of the mouth: a clear glass ring, its top edge drawn in
     canvas.drawLine(
       Offset(cx - lipW / 2 + w * 0.04, capH + lipH * 0.5),
       Offset(cx + lipW / 2 - w * 0.04, capH + lipH * 0.5),
       Paint()
-        ..color = const Color(0xFFC3C8DC)
+        ..color = const Color(0xFFD6CFAE)
         ..strokeWidth = math.max(1, h * 0.01)
         ..strokeCap = StrokeCap.round,
     );

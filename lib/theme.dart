@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 class Brand {
   static const Color accent = Color(0xFF2F3992); // Gaia navy, as on gaiadairy.com: buttons, links, headings
   static const Color accentDark = Color(0xFF232B73);
-  static const Color accentTint = Color(0xFFE3E6F4);
-  static const Color sky = Color(0xFFC1DCFE); // the website's light blue (Bestseller tags)
+  static const Color accentTint = Color(0xFFF7F5E8);
+  static const Color sky = Color(0xFFEFECD9);
   static const Color gaiaGreen = Color(0xFF34A853);
   static const Color veg = Color(0xFF1E8E3E); // success / delivered / savings
   static const Color danger = Color(0xFFD93025); // errors and cancelled orders
@@ -20,8 +20,8 @@ class Brand {
   static const Color surface = Color(0xFFEFECD9); // a shade darker than the page, for soft panels
   static const Color page = Color(0xFFF7F5E8); // the website's cream
   static const Color title = Color(0xFF2F3992); // product names: the Gaia blue, as every other text (not the near-black)
-  static const Color lavender = Color(0xFFD5D7E9); // the website's cards and bars
-  static const Color card = Color(0xFFE6E7F2); // a lighter lavender for the app's own cards (orders, account)
+  static const Color lavender = Color(0xFFF7F5E8);
+  static const Color card = Color(0xFFF7F5E8);
   static const Color photo = Color(0xFFE9E9E9); // the light grey the website's product photos are shot on
 
   /// Corner radius used everywhere: cards, buttons, inputs, sheets.
@@ -39,7 +39,14 @@ const displayFont = 'Kamal';
 TextTheme _text(TextTheme base) => base.apply(fontFamily: appFont, bodyColor: Brand.ink, displayColor: Brand.ink);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, surface: Brand.page, error: Brand.danger, brightness: Brightness.light);
+  // two colours only, the navy and the cream: none of the lavender containers Material would make from the navy
+  final scheme = ColorScheme.fromSeed(
+    seedColor: Brand.accent, primary: Brand.accent, secondary: Brand.gaiaGreen, tertiary: Brand.accent, surface: Brand.page, error: Brand.danger,
+    primaryContainer: Brand.page, onPrimaryContainer: Brand.ink, secondaryContainer: Brand.page, onSecondaryContainer: Brand.ink,
+    tertiaryContainer: Brand.page, onTertiaryContainer: Brand.ink, surfaceTint: Brand.page, surfaceContainerLowest: Brand.page,
+    surfaceContainerLow: Brand.page, surfaceContainer: Brand.page, surfaceContainerHigh: Brand.page, surfaceContainerHighest: Brand.page,
+    brightness: Brightness.light,
+  );
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: appFont);
   final text = _text(base.textTheme);
   final r = BorderRadius.circular(Brand.radius);
@@ -112,7 +119,7 @@ ThemeData buildTheme() {
       backgroundColor: Brand.page,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: Color(0xFFD5D9E2),
+      dragHandleColor: Color(0xFFD6CFAE),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
     dialogTheme: DialogThemeData(

@@ -39,7 +39,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
               gradient: LinearGradient(
                 begin: Alignment(t - 1, 0),
                 end: Alignment(t, 0),
-                colors: const [Color(0xFFEEF1F6), Color(0xFFF8F9FC), Color(0xFFEEF1F6)],
+                colors: const [Color(0xFFEFECD9), Color(0xFFF7F5E8), Color(0xFFEFECD9)],
               ),
             ),
           );

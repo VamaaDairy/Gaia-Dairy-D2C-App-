@@ -7,7 +7,7 @@ import 'theme.dart';
 class DayColors {
   static const vacation = Color(0xFFE03131);
   static const delivered = Color(0xFF2F9E44);
-  static const upcoming = Color(0xFF4A86E0);
+  static const upcoming = Color(0xFF2F3992);
   static const none = Color(0xFF868E96);
 
   static Color of(DayKind k) => switch (k) {
@@ -143,7 +143,7 @@ class PillChoice extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          decoration: BoxDecoration(color: selected ? Brand.accent : const Color(0xFFEDEFF3), borderRadius: BorderRadius.circular(22)),
+          decoration: BoxDecoration(color: selected ? Brand.accent : const Color(0xFFEFECD9), borderRadius: BorderRadius.circular(22)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(label, style: TextStyle(color: selected ? Colors.white : Brand.muted, fontWeight: FontWeight.w600, fontSize: 14)),
             if (editable) ...[
