@@ -210,13 +210,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ),
           const SizedBox(height: 18),
           const _Step('3', 'Payment'),
-          if (walletBal != null && walletBal > 0) ...[
+          // every account has a wallet (₹0 for most): always shown, chosen only when it covers the whole order
+          if (walletBal != null) ...[
             Opacity(
               opacity: walletOk ? 1 : 0.55,
               child: _PayOption(
                 icon: Icons.savings_outlined,
                 title: 'Pay from Gaia wallet',
-                sub: walletOk ? 'Balance ${rupees(walletBal)} - ${rupees(walletBal - total)} left after this order' : 'Balance ${rupees(walletBal)} - not enough for this order',
+                sub: walletOk
+                    ? 'Balance ${rupees(walletBal)} - ${rupees(walletBal - total)} left after this order'
+                    : walletBal < 0
+                        ? 'Balance ${rupees(walletBal)} - owed to Gaia'
+                        : 'Balance ${rupees(walletBal)}${walletBal > 0 ? ' - not enough for this order' : ''}',
                 selected: wallet,
                 onTap: walletOk ? () => setState(() => _wallet = true) : () {},
               ),
