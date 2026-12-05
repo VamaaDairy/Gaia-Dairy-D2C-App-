@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +14,6 @@ import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'address_picker_screen.dart';
-import 'autopay_screen.dart';
 import 'customer_login_screen.dart';
 import 'my_calendar_screen.dart';
 
@@ -38,9 +39,42 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
   final Set<DateTime> _removed = {};
   bool _busy = false;
 
+  /// On autopay: how long the first payment (and every renewal) covers. Starts at the customer's last choice.
+  PackPeriod? _period;
+
+  @override
+  void initState() {
+    super.initState();
+    // whether this subscription will be paid by autopay (it changes the small print)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(autopayProvider).info == null) unawaited(ref.read(autopayProvider.notifier).refresh());
+    });
+  }
+
   SubPlan get _plan => SubPlan(frequency: _freq, start: _start, end: _end, weekdays: _weekdays, everyN: _n);
 
   bool _isOn(DateTime d) => _plan.due(d) && !_removed.contains(dayOnly(d));
+
+  /// The first delivery of the plan (where a paid period starts), or null when none in the next year.
+  DateTime? _firstDelivery() {
+    for (var i = 0; i < 400; i++) {
+      final d = DateTime(_start.year, _start.month, _start.day + i);
+      if (_isOn(d)) return d;
+    }
+    return null;
+  }
+
+  /// How many deliveries the chosen period holds, and about what they cost (before any delivery fee).
+  (int, double) _periodTotal(PackPeriod p) {
+    final first = _firstDelivery();
+    if (first == null) return (0, 0);
+    final end = p.end(first);
+    var n = 0;
+    for (var d = first; d.isBefore(end); d = DateTime(d.year, d.month, d.day + 1)) {
+      if (_isOn(d)) n++;
+    }
+    return (n, n * _qty * widget.product.price);
+  }
 
   /// How many deliveries and what they cost in the month on screen.
   (int, double) _monthTotal() {
@@ -150,27 +184,22 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       if (picked == null) return;
       to = Customer(name: to.name, phone: to.phone, address: picked.address, pincode: picked.pincode ?? '', lat: picked.lat, lng: picked.lng);
     }
-    // subscriptions are paid by UPI Autopay (when the server asks for it): set it up first
+    // subscriptions are paid by UPI Autopay: saving it opens the UPI app, where autopay is approved and the first
+    // period paid in one step (already on: the next payment is simply taken by itself)
     setState(() => _busy = true);
-    final autopay = await ref.read(autopayProvider.notifier).refresh();
-    if (!mounted) return;
-    if (autopay != null && autopay.required && !autopay.active) {
-      setState(() => _busy = false);
-      final on = await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true)));
-      if (on != true || !mounted) return;
-      setState(() => _busy = true);
-    }
     try {
-      await ref.read(subscriptionsProvider.notifier).subscribe(product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList());
-      messenger.showSnackBar(const SnackBar(content: Text('Subscription started')));
+      final r = await ref.read(subscriptionsProvider.notifier).subscribe(
+          product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList(), period: _period);
+      if (r.payUrl != null) {
+        await openPayment(r.payUrl!);
+        messenger.showSnackBar(SnackBar(
+            content: Text('Pay${r.amount != null ? ' ${rupees(r.amount!)}' : ''} in your UPI app. Your deliveries start once it is paid.')));
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Its payment is taken by autopay.')));
+      }
+      unawaited(ref.read(autopayProvider.notifier).refresh());
       nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
     } on ApiException catch (e) {
-      if (e.code == 'autopay_required' && mounted) {
-        setState(() => _busy = false);
-        // the server wants autopay first (e.g. it was switched on since): set it up, then try once more
-        if (await nav.push<bool>(MaterialPageRoute(builder: (_) => const AutopayScreen(forSubscription: true))) == true && mounted) return _confirm();
-        return;
-      }
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Something went wrong. Please try again.')));
@@ -183,6 +212,10 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     final p = widget.product;
     final (count, cost) = _monthTotal();
     final first = firstEditableLocal();
+    // subscriptions are paid by UPI Autopay, a chosen period at a time
+    final ap = ref.watch(autopayProvider).info;
+    final period = _period ?? ap?.period ?? PackPeriod.oneMonth;
+    final (payCount, payCost) = _periodTotal(period);
 
     Widget label(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
@@ -390,15 +423,39 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               ]),
             ),
           ],
+          if (_subscribe) ...[
+            rule(),
+            label('Pay for'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: PackPeriodChoice(value: period, from: _firstDelivery() ?? _start, onChanged: (p) => setState(() => _period = p)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                      payCount == 0
+                          ? 'No deliveries in this period with this plan.'
+                          : '$payCount ${payCount == 1 ? 'delivery' : 'deliveries'} paid at once by autopay, then again every ${period.label}',
+                      style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+                ),
+                if (payCount > 0) Text('≈ ${rupees(payCost)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ],
           rule(),
 
           // the small print, and what the product is
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
-              'Skip or change any day from Calendar until 9 PM the evening before. Pay in cash on delivery. '
-              'Items may vary slightly in size and weight.',
-              style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
+              _subscribe
+                  ? 'Paid by UPI Autopay for ${period.label} at a time: you pay the first in your UPI app now, the next ones are taken by themselves. '
+                      'Skipped days are not used up. Skip or change any day from Calendar until 9 PM the evening before. '
+                      'Stopping ends the renewal; the deliveries you paid for still come. Items may vary slightly in size and weight.'
+                  : 'Items may vary slightly in size and weight.',
+              style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
             ),
           ),
           if (p.description != null && p.description!.trim().isNotEmpty)
@@ -435,7 +492,12 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               onPressed: _busy ? null : _confirm,
               child: _busy
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                  : FittedBox(child: Text(_subscribe ? 'CONFIRM SUBSCRIPTION' : 'ADD TO CART · ${rupees(p.price * _qty)}')),
+                  : FittedBox(
+                      child: Text(!_subscribe
+                          ? 'ADD TO CART · ${rupees(p.price * _qty)}'
+                          : ap?.active == true
+                              ? 'CONFIRM SUBSCRIPTION'
+                              : 'SUBSCRIBE & PAY WITH UPI')),
             ),
           ),
         ]),

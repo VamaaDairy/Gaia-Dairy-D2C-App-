@@ -324,12 +324,12 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
               padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
               child: Text(
                 o.paymentStatus == 'paid'
-                    ? (o.paymentMethod == 'online' ? 'Paid online' : o.paymentMethod == 'autopay' ? 'Paid by UPI Autopay' : 'Paid in cash')
+                    ? (o.paymentMethod == 'online' ? 'Paid online' : o.paymentMethod == 'autopay' ? 'Paid by autopay' : 'Paid in cash')
                     : o.paymentStatus == 'refunded'
                         ? 'Refunded'
                         : (cancelled
                             ? 'Nothing to pay'
-                            : (awaiting ? 'Waiting for your payment' : (o.paymentMethod == 'autopay' ? 'Paid by UPI Autopay after delivery - nothing to pay at the door' : 'Pay in cash on delivery'))),
+                            : (awaiting ? 'Waiting for your payment' : (o.paymentMethod == 'autopay' ? 'Paid by autopay after delivery - nothing to pay at the door' : 'Pay in cash on delivery'))),
                 style: const TextStyle(color: Brand.muted, fontSize: 13),
               ),
             ),
@@ -352,7 +352,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
               ]),
             ),
             line('Placed on', Text('${_day(o.createdAt)}, ${_clock(o.createdAt)}', style: value)),
-            line('Payment', Text(o.paymentMethod == 'online' ? 'Online (Easebuzz)' : o.paymentMethod == 'autopay' ? 'UPI Autopay' : 'Cash on delivery', style: value)),
+            line('Payment', Text(o.paymentMethod == 'online' ? 'Online (Easebuzz)' : o.paymentMethod == 'autopay' ? 'Autopay' : 'Cash on delivery', style: value)),
             line(
               'Deliver to',
               Text(

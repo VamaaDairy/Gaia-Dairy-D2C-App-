@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _show(WidgetTester t, Map<String, dynamic> autopay) async {
+Future<void> _show(WidgetTester t, Map<String, dynamic> autopay, {Widget home = const AutopayScreen()}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final server = MockClient((req) async => http.Response(jsonEncode(autopay), 200));
@@ -22,7 +22,7 @@ Future<void> _show(WidgetTester t, Map<String, dynamic> autopay) async {
       vaultProvider.overrideWithValue(TokenVault.memory({TokenVault.customer: 'c' * 64})),
       apiProvider.overrideWithValue(Api(client: server, base: 'http://test')),
     ],
-    child: MaterialApp(theme: buildTheme(), home: const AutopayScreen()),
+    child: MaterialApp(theme: buildTheme(), home: home),
   ));
   await t.pump();
   await t.pump(const Duration(milliseconds: 100));
@@ -41,12 +41,12 @@ void main() {
     expect(a.charges.single.paidAt, isNotNull);
   });
 
-  testWidgets('off: limits and the set-up button', (t) async {
+  testWidgets('not paid yet: one Pay button, no limits to choose', (t) async {
     await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(find.text('Autopay is off'), findsOneWidget);
-    expect(find.text('Set up UPI Autopay'), findsOneWidget);
-    for (final l in ['₹500', '₹1,000', '₹2,000', '₹5,000']) {
-      expect(find.text(l), findsOneWidget);
+    expect(find.text('Not paid yet'), findsOneWidget);
+    expect(find.text('Pay with UPI'), findsOneWidget);
+    for (final l in ['₹2,000', '₹5,000', '₹15,000']) {
+      expect(find.text(l), findsNothing);
     }
     expect(find.text('How it works'), findsOneWidget);
   });
@@ -54,11 +54,11 @@ void main() {
   testWidgets('waiting for the UPI app', (t) async {
     await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
     expect(find.text('Waiting for your UPI app'), findsOneWidget);
-    expect(find.text('Open the UPI app again'), findsOneWidget);
+    expect(find.text('Pay with UPI'), findsOneWidget);
     await t.pumpWidget(const SizedBox()); // stop its polling timer
   });
 
-  testWidgets('on: limit, UPI ID and the payments', (t) async {
+  testWidgets('on: UPI ID and the payments', (t) async {
     await _show(t, {
       'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'upiHandle': 'me@upi', 'validTill': '2029-11-04',
       'charges': [
@@ -69,15 +69,91 @@ void main() {
     });
     expect(find.text('Autopay is on'), findsOneWidget);
     expect(find.textContaining('me@upi'), findsOneWidget);
-    expect(find.text('Set up UPI Autopay'), findsNothing);
+    expect(find.text('Pay with UPI'), findsNothing);
     expect(find.text('Paid'), findsOneWidget);
     expect(find.text('Debit due'), findsOneWidget);
   });
 
-  testWidgets('unpaid after the retries is shown', (t) async {
-    await _show(t, {'state': 'active', 'required': true, 'available': true, 'maxAmount': 2000, 'charges': [{'orderNo': 'G3', 'amount': 90, 'status': 'unpaid'}], 'unpaid': 90});
-    expect(find.textContaining('₹90 could not be collected'), findsOneWidget);
-    expect(find.text('Not collected'), findsOneWidget);
+  test('packs: the calendar and autopay answers carry them; old answers still read', () {
+    final cal = SubCalendar.fromJson({
+      'firstEditableDay': '2026-11-25', 'cutoffHour': 21, 'days': [],
+      'subscriptions': [
+        {'id': 1, 'sku': 'M', 'name': 'Milk', 'qty': 1, 'frequency': 'daily', 'startDate': '2026-11-25', 'status': 'active', 'renews': false},
+        {'id': 2, 'sku': 'C', 'name': 'Curd', 'qty': 1, 'frequency': 'daily', 'startDate': '2026-11-25', 'status': 'active'},
+      ],
+      'pack': {'daysLeft': 12, 'paidTill': '2026-12-07', 'open': {'status': 'notified', 'amount': 1500, 'days': 30}, 'unpaid': false},
+    });
+    expect(cal.pack!.daysLeft, 12);
+    expect(cal.pack!.paidTill, DateTime(2026, 12, 7));
+    expect(cal.pack!.open!.amount, 1500);
+    expect(cal.subscriptions[0].renews, false);
+    expect(cal.subscriptions[1].renews, true);
+    expect(SubCalendar.fromJson({'firstEditableDay': '2026-11-25', 'days': [], 'subscriptions': []}).pack, isNull);
+    final c = AutopayCharge.fromJson({'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'paid'});
+    expect(c.pack, true);
+    expect(AutopayCharge.fromJson({'orderNo': 'G1', 'amount': 60, 'status': 'paid'}).pack, false);
+  });
+
+  testWidgets('pack: deliveries left, next payment and the paid pack', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'upiHandle': 'me@upi',
+      'pack': {'daysLeft': 3, 'paidTill': '2026-11-28', 'balance': 150, 'open': {'status': 'notified', 'amount': 1500, 'days': 30}, 'unpaid': false},
+      'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'paid', 'paidAt': '2026-10-29T17:00:00Z'}],
+      'unpaid': 0,
+    });
+    expect(find.text('3 paid deliveries left'), findsOneWidget);
+    expect(find.textContaining('Next payment: ₹1,500 for 30 deliveries'), findsOneWidget);
+    expect(find.text('Each payment covers 1 month'), findsOneWidget); // the default when the server sends none
+    expect(find.text('Change'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    await t.scrollUntilVisible(find.text('30 deliveries'), 300);
+    expect(find.text('30 deliveries'), findsOneWidget);
+  });
+
+  test('period: labels, ends and the server\'s answer', () {
+    expect(PackPeriod.fourWeeks.label, '4 weeks');
+    expect(const PackPeriod('days', 45).label, '45 days');
+    expect(PackPeriod.fourWeeks.end(DateTime(2027, 1, 1)), DateTime(2027, 1, 29));
+    expect(PackPeriod.oneMonth.end(DateTime(2027, 1, 15)), DateTime(2027, 2, 15));
+    expect(PackPeriod.oneMonth.end(DateTime(2027, 1, 31)), DateTime(2027, 3, 1));
+    expect(Autopay.fromJson({'state': 'active', 'period': {'unit': 'weeks', 'len': 4}, 'charges': []}).period, PackPeriod.fourWeeks);
+    expect(Autopay.fromJson({'state': 'active', 'charges': []}).period, PackPeriod.oneMonth);
+  });
+
+  testWidgets('pack card: the chosen period', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'period': {'unit': 'days', 'len': 45},
+      'pack': {'daysLeft': 10, 'open': null, 'unpaid': false}, 'charges': [], 'unpaid': 0,
+    });
+    expect(find.text('Each payment covers 45 days'), findsOneWidget);
+  });
+
+  testWidgets('pack not collected: Try again', (t) async {
+    await _show(t, {
+      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000,
+      'pack': {'daysLeft': 0, 'paidTill': null, 'balance': 0, 'open': null, 'unpaid': true},
+      'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'unpaid'}],
+      'unpaid': 0,
+    });
+    expect(find.text('0 paid deliveries left'), findsOneWidget);
+    expect(find.textContaining('could not collect your last payment'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  test('saving a subscription without autopay gives the UPI page and the first amount', () async {
+    final api = Api(client: MockClient((req) async {
+      final b = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(b['period'], {'unit': 'weeks', 'len': 4});
+      return http.Response(jsonEncode({'id': 7, 'url': 'https://pay.easebuzz.in/pay/AK1', 'pack': {'status': 'pending', 'amount': 700, 'days': 28}}), 201);
+    }), base: 'http://test');
+    final r = await api.createSubscription('t', sku: 'M1', qty: 1, plan: SubPlan(frequency: Frequency.daily, start: DateTime(2026, 11, 25)),
+        to: const Customer(name: 'A', phone: '9000000001', address: 'Test street'), period: PackPeriod.fourWeeks);
+    expect(r.id, 7);
+    expect(r.payUrl, 'https://pay.easebuzz.in/pay/AK1');
+    expect(r.amount, 700);
+    final on = Api(client: MockClient((_) async => http.Response(jsonEncode({'id': 8, 'pack': {'status': 'pending', 'amount': 700, 'days': 28}}), 201)), base: 'http://test');
+    expect((await on.createSubscription('t', sku: 'M1', qty: 1, plan: SubPlan(frequency: Frequency.daily, start: DateTime(2026, 11, 25)),
+        to: const Customer(name: 'A', phone: '9000000001', address: 'Test street'))).payUrl, isNull);
   });
 
   test('a 402 from the server carries its code', () async {

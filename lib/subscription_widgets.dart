@@ -173,3 +173,40 @@ class QtyStepper extends StatelessWidget {
         ]),
       );
 }
+
+/// How long one autopay payment covers: 4 weeks, a month, 3 months, or up to a date the customer picks (7 days to a
+/// year after [from]). The same choice repeats at every renewal.
+class PackPeriodChoice extends StatelessWidget {
+  const PackPeriodChoice({super.key, required this.value, required this.from, required this.onChanged});
+  final PackPeriod value;
+
+  /// where the period starts (for the date picker)
+  final DateTime from;
+  final ValueChanged<PackPeriod> onChanged;
+
+  static const _fixed = [PackPeriod.fourWeeks, PackPeriod.oneMonth, PackPeriod.threeMonths];
+
+  Future<void> _pickDate(BuildContext context) async {
+    final start = dayOnly(from);
+    final current = value.unit == 'days' ? DateTime(start.year, start.month, start.day + value.len - 1) : DateTime(start.year, start.month + 2, start.day);
+    final d = await showDatePicker(
+      context: context,
+      helpText: 'Pay for deliveries up to',
+      initialDate: current,
+      firstDate: DateTime(start.year, start.month, start.day + 6),
+      lastDate: DateTime(start.year, start.month, start.day + 365),
+    );
+    if (d == null) return;
+    onChanged(PackPeriod('days', dayOnly(d).difference(start).inDays + 1));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final custom = value.unit == 'days';
+    final till = custom ? niceDate(DateTime(from.year, from.month, from.day + value.len - 1)) : null;
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final p in _fixed) PillChoice(label: p.label, selected: value == p, onTap: () => onChanged(p)),
+      PillChoice(label: custom ? 'Till $till' : 'Pick a date', selected: custom, editable: true, onTap: () => _pickDate(context)),
+    ]);
+  }
+}

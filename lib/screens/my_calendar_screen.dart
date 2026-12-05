@@ -9,6 +9,8 @@ import '../store/subscriptions.dart';
 import '../subscription_widgets.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../store/autopay.dart';
+import 'autopay_screen.dart';
 import 'subscribe_screen.dart';
 
 void _toast(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -403,11 +405,15 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
   }
 
   Future<void> _cancel(Subscription s) async {
+    final pack = ref.read(subscriptionsProvider).calendar?.pack;
+    final paidLeft = pack != null && pack.daysLeft > 0;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Stop this subscription?'),
-        content: Text('${s.name} will no longer be delivered. Days already on their way are not affected.'),
+        content: Text(paidLeft
+            ? 'It will not renew and no more payments are taken. The ${pack.daysLeft} deliveries you already paid for still come, then it ends. There is no refund.'
+            : '${s.name} will no longer be delivered. Days already on their way are not affected.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop', style: TextStyle(color: DayColors.vacation))),
@@ -421,6 +427,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
   Widget build(BuildContext context) {
     final subs = ref.watch(subscriptionsProvider);
     final store = ref.read(subscriptionsProvider.notifier);
+    // the subscription's autopay (asked once per visit; the store keeps the answer)
+    final autopay = ref.watch(autopayProvider);
+    if (ref.watch(accountProvider.select((a) => a.signedIn)) && autopay.info == null && !autopay.loading && autopay.error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(autopayProvider.notifier).refresh());
+    }
     final today = dayOnly(DateTime.now());
     final earliest = SubscriptionStore.windowStart;
 
@@ -530,6 +541,17 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                 child: Text('Nothing yet. Subscribe to milk, curd or paneer and it comes every morning on the days you choose.',
                     style: TextStyle(color: Brand.muted, height: 1.4)),
               ),
+            // the subscription's payment (autopay): what is paid, what is next - tap for the details
+            if (subs.calendar?.pack case final pack?)
+              _PackLine(pack: pack, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
+            // nothing paid yet (the UPI app was closed, or a subscription from before autopay): Pay opens the UPI app
+            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.available && subs.subscriptions.isNotEmpty))
+              _PaymentLink(
+                a: a,
+                onTap: a.active || a.state == 'pending'
+                    ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))
+                    : () => _try(context, () => ref.read(autopayProvider.notifier).pay()),
+              ),
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
               Padding(
@@ -565,6 +587,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                           const Text('Deliveries are on hold. They start again by themselves when it is back in stock.',
                               style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
                         ],
+                        if (!s.renews) ...[
+                          const SizedBox(height: 4),
+                          const Text('Stopped: the deliveries you paid for still come, then it ends.',
+                              style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
+                        ],
                       ]),
                     ),
                   ]),
@@ -574,11 +601,11 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                     const SizedBox(width: 8),
                     // no Pause: skipping days and Vacation cover a break, Stop ends it. A subscription paused
                     // earlier can still be resumed.
-                    if (s.paused) ...[
-                      _Act(label: 'Resume', onTap: () => _try(context, () => store.pause(s.id, false))),
+                    if (s.paused || !s.renews) ...[
+                      _Act(label: s.paused ? 'Resume' : 'Keep it', onTap: () => _try(context, () => store.pause(s.id, false))),
                       const SizedBox(width: 8),
                     ],
-                    _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
+                    if (s.renews) _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
                   ]),
                 ]),
               ),
@@ -588,6 +615,71 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
       ),
     );
   }
+}
+
+/// "N paid deliveries left": subscriptions on autopay are paid 30 deliveries at a time.
+class _PackLine extends StatelessWidget {
+  const _PackLine({required this.pack, required this.onTap});
+  final SubPack pack;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = pack.open;
+    final text = pack.unpaid
+        ? 'Your last payment could not be collected. Open Autopay in Account to try again.'
+        : o != null
+            ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
+            : pack.paidTill != null
+                ? 'Paid till ${niceDate(pack.paidTill!)}. The next ${pack.period?.label ?? 'period'} is paid by itself a few days before.'
+                : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.';
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pack.daysLeft == 0 ? Brand.danger : Brand.ink)),
+              const SizedBox(height: 2),
+              Text(text, style: TextStyle(fontSize: 13, color: pack.unpaid ? Brand.danger : Brand.muted, height: 1.35)),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Nothing paid yet: "Pay" (opens the UPI app), or the UPI app is open / autopay is on: a way to the payments.
+class _PaymentLink extends StatelessWidget {
+  const _PaymentLink({required this.a, required this.onTap});
+  final Autopay a;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+          child: Row(children: [
+            Expanded(
+              child: a.active || a.state == 'pending'
+                  ? Text(a.active ? 'Autopay is on' : 'Waiting for your UPI app',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink))
+                  : const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Pay to start your deliveries', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.danger)),
+                      SizedBox(height: 2),
+                      Text('Subscriptions are paid by UPI Autopay. Tap to pay in your UPI app.',
+                          style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+                    ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+          ]),
+        ),
+      );
 }
 
 class _Act extends StatelessWidget {

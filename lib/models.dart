@@ -501,7 +501,7 @@ class SubPlan {
 }
 
 class Subscription {
-  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false});
+  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false, this.renews = true});
   final int id;
   final String sku;
   final String name;
@@ -518,6 +518,9 @@ class Subscription {
   /// The product is out of stock: no deliveries until it is back, then they start again by themselves.
   final bool outOfStock;
 
+  /// false: stopped while paid deliveries were left - they still come, then it ends (no renewal)
+  final bool renews;
+
   factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
         id: (j['id'] as num).toInt(),
         sku: j['sku'] as String,
@@ -528,6 +531,7 @@ class Subscription {
         qty: (j['qty'] as num).toInt(),
         status: j['status'] as String,
         outOfStock: j['outOfStock'] == true,
+        renews: j['renews'] != false,
         plan: SubPlan(
           frequency: Frequency.of(j['frequency'] as String),
           start: parseYmd(j['startDate'] as String),
@@ -594,8 +598,11 @@ class SubDay {
 }
 
 class SubCalendar {
-  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days});
+  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days, this.pack});
   final DateTime firstEditable;
+
+  /// Paying by autopay, 30 deliveries at a time: what is left of the paid ones (null when paying cash).
+  final SubPack? pack;
   final int cutoffHour;
   final List<Subscription> subscriptions;
   final List<SubDay> days;
@@ -612,12 +619,99 @@ class SubCalendar {
         cutoffHour: (j['cutoffHour'] as num?)?.toInt() ?? 21,
         subscriptions: [for (final e in (j['subscriptions'] as List?) ?? const []) Subscription.fromJson(e as Map<String, dynamic>)],
         days: [for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)],
+        pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
       );
 }
 
-/// UPI Autopay for subscriptions: the bank is told a day ahead, then the day's deliveries are debited.
+/// How long one subscription payment covers: weeks, months, or a number of days (up to a date the customer picked).
+class PackPeriod {
+  const PackPeriod(this.unit, this.len);
+  static const fourWeeks = PackPeriod('weeks', 4);
+  static const oneMonth = PackPeriod('month', 1);
+  static const threeMonths = PackPeriod('month', 3);
+
+  /// weeks, month, days
+  final String unit;
+  final int len;
+
+  String get label => switch (unit) {
+        'weeks' => len == 1 ? '1 week' : '$len weeks',
+        'month' => len == 1 ? '1 month' : '$len months',
+        _ => '$len days',
+      };
+
+  /// The first day after a period that starts on [start] (a month keeps its day; 31 Jan runs to the end of February).
+  DateTime end(DateTime start) {
+    switch (unit) {
+      case 'weeks':
+        return DateTime(start.year, start.month, start.day + 7 * len);
+      case 'month':
+        final last = DateTime(start.year, start.month + len + 1, 0).day;
+        return start.day > last ? DateTime(start.year, start.month + len, last + 1) : DateTime(start.year, start.month + len, start.day);
+      default:
+        return DateTime(start.year, start.month, start.day + len);
+    }
+  }
+
+  Map<String, Object> toJson() => {'unit': unit, 'len': len};
+  @override
+  bool operator ==(Object other) => other is PackPeriod && other.unit == unit && other.len == len;
+  @override
+  int get hashCode => Object.hash(unit, len);
+
+  static PackPeriod? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final u = j['unit'], l = j['len'];
+    return u is String && l is num ? PackPeriod(u, l.toInt()) : null;
+  }
+}
+
+/// Subscriptions on autopay are paid a period at a time ("a pack"): every delivery the plan makes in it. Skipped days use none, so a pack lasts until
+/// its deliveries are done; the next one is debited a few days before they run out.
+class SubPack {
+  const SubPack({required this.daysLeft, this.paidTill, this.open, this.unpaid = false, this.period});
+
+  /// how long each payment covers
+  final PackPeriod? period;
+
+  /// paid deliveries still to come
+  final int daysLeft;
+
+  /// the day of the last paid delivery, as the plan stands
+  final DateTime? paidTill;
+
+  /// the next pack, on its way to the bank (null when none)
+  final PackPayment? open;
+
+  /// the last pack could not be collected: deliveries stop when the paid ones are used; the customer can try again
+  final bool unpaid;
+
+  factory SubPack.fromJson(Map<String, dynamic> j) => SubPack(
+        daysLeft: (j['daysLeft'] as num?)?.toInt() ?? 0,
+        paidTill: j['paidTill'] is String ? parseYmd(j['paidTill'] as String) : null,
+        open: j['open'] is Map<String, dynamic> ? PackPayment.fromJson(j['open'] as Map<String, dynamic>) : null,
+        unpaid: j['unpaid'] == true,
+        period: PackPeriod.fromJson(j['period']),
+      );
+}
+
+class PackPayment {
+  const PackPayment({required this.status, required this.amount, required this.days});
+  final String status;
+  final double amount;
+  final int days;
+
+  factory PackPayment.fromJson(Map<String, dynamic> j) => PackPayment(
+        status: j['status'] as String? ?? 'pending',
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+        days: (j['days'] as num?)?.toInt() ?? 30,
+      );
+}
+
+/// A customer's subscription payments by UPI Autopay: set up and first paid while subscribing, then each period is
+/// debited by itself.
 class Autopay {
-  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.upiHandle, this.validTill, this.charges = const [], this.unpaid = 0});
+  const Autopay({this.state = 'none', this.required = false, this.available = false, this.maxAmount, this.upiHandle, this.validTill, this.charges = const [], this.pack, this.period = PackPeriod.oneMonth});
 
   /// none (not set up or stopped), pending (waiting for the UPI app), active
   final String state;
@@ -628,12 +722,17 @@ class Autopay {
   /// Autopay can be set up right now.
   final bool available;
   final double? maxAmount;
+
   final String? upiHandle;
   final String? validTill;
   final List<AutopayCharge> charges;
 
-  /// What could not be collected after the retries: the customer pays it in the app.
-  final double unpaid;
+
+  /// Subscription packs (a period at a time): null until the first one.
+  final SubPack? pack;
+
+  /// How long each subscription payment covers (the customer's choice).
+  final PackPeriod period;
 
   bool get active => state == 'active';
 
@@ -645,12 +744,18 @@ class Autopay {
         upiHandle: j['upiHandle'] as String?,
         validTill: j['validTill'] as String?,
         charges: [for (final c in (j['charges'] as List?) ?? const []) AutopayCharge.fromJson(c as Map<String, dynamic>)],
-        unpaid: (j['unpaid'] as num?)?.toDouble() ?? 0,
+        pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
+        period: PackPeriod.fromJson(j['period']) ?? PackPeriod.oneMonth,
       );
 }
 
 class AutopayCharge {
-  const AutopayCharge({required this.orderNo, required this.amount, required this.status, this.day, this.failure, this.paidAt});
+  const AutopayCharge({required this.orderNo, required this.amount, required this.status, this.day, this.failure, this.paidAt, this.kind = 'delivery', this.days});
+
+  /// 'pack' (a subscription pack of [days] deliveries) or 'delivery' (one order)
+  final String kind;
+  final int? days;
+  bool get pack => kind == 'pack';
   final String orderNo;
   final double amount;
 
@@ -661,7 +766,9 @@ class AutopayCharge {
   final DateTime? paidAt;
 
   factory AutopayCharge.fromJson(Map<String, dynamic> j) => AutopayCharge(
-        orderNo: j['orderNo'] as String,
+        kind: j['kind'] as String? ?? 'delivery',
+        days: (j['days'] as num?)?.toInt(),
+        orderNo: (j['orderNo'] as String?) ?? '',
         amount: (j['amount'] as num).toDouble(),
         status: j['status'] as String,
         day: j['day'] as String?,
