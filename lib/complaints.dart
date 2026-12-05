@@ -3,31 +3,51 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import 'theme.dart';
 import 'milk_loader.dart';
+import 'theme.dart';
 
-/// Complaints about an order: raise one (what went wrong, which items, a note and up to 3 photos), see every
-/// complaint and follow each one to the end - received, being checked, the decision, the refund or credit note,
-/// resolved. The same screens are used by the Gaia app, Gaia Distributors and Gaia Salesforce; each app passes a
-/// [ComplaintBackend] that talks to its own API (/api/shop|distributor|salesforce/complaints).
+/// Complaints about an order: raise one, see every complaint and follow each one to the end - received, being checked,
+/// the decision, the refund or sales return, resolved. First the customer says what it is about: products (each product
+/// ticked with its own quantity and issue, so the sales return can be made from those lines) or the service (late
+/// delivery, billing ...). The same screens are used by the Gaia app, Gaia Distributors and Gaia Salesforce; each app
+/// passes a [ComplaintBackend] that talks to its own API (/api/shop|distributor|salesforce/complaints).
 
-/// One line of an order the complaint can be about.
+/// What can be wrong with a product, and with the service. The server checks these exact strings.
+const productIssues = [
+  'Leakage / damaged', 'Quality (sour, taste, smell)', 'Short quantity', 'Wrong item', 'Expired / short shelf life', 'Packaging defect',
+];
+const serviceIssues = ['Late delivery', 'Billing / price', 'Delivery staff', 'Other'];
+
+/// One line of an order the complaint can be about; [price] is what was paid per piece, when the app knows it.
 class ComplaintOrderLine {
-  const ComplaintOrderLine({required this.sku, required this.name, required this.qty});
+  const ComplaintOrderLine({required this.sku, required this.name, required this.qty, this.price});
   final String sku;
   final String name;
   final num qty;
+  final num? price;
 }
 
-class ComplaintItem {
-  const ComplaintItem({required this.sku, required this.name, required this.qty, required this.value});
+/// A product on a complaint: how many, what was wrong, and its value at the order's price.
+class ComplaintLine {
+  const ComplaintLine({required this.sku, required this.name, required this.qty, required this.value, this.issue, this.rate});
   final String sku;
   final String name;
   final num qty;
   final num value;
-  factory ComplaintItem.fromJson(Map<String, dynamic> j) =>
-      ComplaintItem(sku: '${j['sku'] ?? ''}', name: '${j['name'] ?? ''}', qty: (j['qty'] as num?) ?? 0, value: (j['value'] as num?) ?? 0);
+  final String? issue;
+  final num? rate;
+  factory ComplaintLine.fromJson(Map<String, dynamic> j) => ComplaintLine(
+        sku: '${j['sku'] ?? ''}',
+        name: '${j['name'] ?? ''}',
+        qty: (j['qty'] as num?) ?? 0,
+        value: (j['value'] as num?) ?? 0,
+        issue: j['issue'] as String?,
+        rate: j['rate'] as num?,
+      );
 }
+
+/// The older name for a complaint's product (earlier servers send only `items`).
+typedef ComplaintItem = ComplaintLine;
 
 class Complaint {
   const Complaint({
@@ -46,8 +66,12 @@ class Complaint {
     required this.rejected,
     required this.steps,
     required this.step,
+    this.kind = 'product',
+    this.issue,
+    this.party,
+    this.raisedBy,
     this.refund,
-    this.creditNote,
+    this.salesReturn,
   });
 
   final String complaintNo;
@@ -56,7 +80,9 @@ class Complaint {
   final DateTime createdAt;
   final String category;
   final String description;
-  final List<ComplaintItem> items;
+
+  /// the products, each with its quantity and issue
+  final List<ComplaintLine> items;
   final num claimValue;
   final int photos;
   final String status;
@@ -65,55 +91,101 @@ class Complaint {
   final bool rejected;
   final List<String> steps;
   final int step;
-  final Map<String, dynamic>? refund;
-  final Map<String, dynamic>? creditNote;
 
-  factory Complaint.fromJson(Map<String, dynamic> j) => Complaint(
-        complaintNo: '${j['complaintNo']}',
-        orderRef: '${j['orderRef'] ?? ''}',
-        customer: '${j['customer'] ?? ''}',
-        createdAt: DateTime.tryParse('${j['createdAt']}')?.toLocal() ?? DateTime.now(),
-        category: '${j['category'] ?? ''}',
-        description: '${j['description'] ?? ''}',
-        items: [for (final e in (j['items'] as List?) ?? const []) ComplaintItem.fromJson(e as Map<String, dynamic>)],
-        claimValue: (j['claimValue'] as num?) ?? 0,
-        photos: (j['photos'] as num?)?.toInt() ?? 0,
-        status: '${j['status'] ?? ''}',
-        detail: j['detail'] as String?,
-        closed: j['closed'] == true,
-        rejected: j['rejected'] == true,
-        steps: [for (final s in (j['steps'] as List?) ?? const []) '$s'],
-        step: (j['step'] as num?)?.toInt() ?? 0,
-        refund: j['refund'] as Map<String, dynamic>?,
-        creditNote: j['creditNote'] as Map<String, dynamic>?,
-      );
+  /// 'product' or 'service'
+  final String kind;
+
+  /// what a service complaint is about
+  final String? issue;
+
+  /// the party it is about, and who raised it ('party' or 'officer') - on a sales officer's list
+  final String? party;
+  final String? raisedBy;
+  final Map<String, dynamic>? refund;
+
+  /// {number, value, date} once the sales return is issued
+  final Map<String, dynamic>? salesReturn;
+
+  bool get isService => kind == 'service';
+
+  /// The heading in a list: the service issue, the one product issue, or "Product issues".
+  String get headline {
+    if (isService) return issue ?? category;
+    final issues = {for (final l in items) l.issue ?? category};
+    return issues.length == 1 ? issues.first : 'Product issues';
+  }
+
+  factory Complaint.fromJson(Map<String, dynamic> j) {
+    // newer servers send `lines` (with each product's issue); older ones only `items`
+    final raw = (j['lines'] as List?) ?? (j['items'] as List?) ?? const [];
+    final sr = (j['salesReturn'] ?? j['creditNote']) as Map<String, dynamic>?;
+    return Complaint(
+      complaintNo: '${j['complaintNo']}',
+      orderRef: '${j['orderRef'] ?? ''}',
+      customer: '${j['customer'] ?? ''}',
+      createdAt: DateTime.tryParse('${j['createdAt']}')?.toLocal() ?? DateTime.now(),
+      category: '${j['category'] ?? ''}',
+      description: '${j['description'] ?? ''}',
+      items: [for (final e in raw) ComplaintLine.fromJson(e as Map<String, dynamic>)],
+      claimValue: (j['claimValue'] as num?) ?? 0,
+      photos: (j['photos'] as num?)?.toInt() ?? 0,
+      status: '${j['status'] ?? ''}',
+      detail: j['detail'] as String?,
+      closed: j['closed'] == true,
+      rejected: j['rejected'] == true,
+      steps: [for (final s in (j['steps'] as List?) ?? const []) '$s'],
+      step: (j['step'] as num?)?.toInt() ?? 0,
+      kind: j['kind'] == 'service' ? 'service' : 'product',
+      issue: j['issue'] as String?,
+      party: j['party'] as String?,
+      raisedBy: j['raisedBy'] as String?,
+      refund: j['refund'] as Map<String, dynamic>?,
+      salesReturn: sr,
+    );
+  }
 }
 
 class ComplaintsPage {
-  const ComplaintsPage({required this.categories, required this.complaints});
-  final List<String> categories;
+  const ComplaintsPage({required this.complaints, this.productIssues = const [], this.serviceIssues = const []});
   final List<Complaint> complaints;
+  final List<String> productIssues;
+  final List<String> serviceIssues;
   factory ComplaintsPage.fromJson(Map<String, dynamic> j) => ComplaintsPage(
-        categories: [for (final c in (j['categories'] as List?) ?? const []) '$c'],
         complaints: [for (final e in (j['complaints'] as List?) ?? const []) Complaint.fromJson(e as Map<String, dynamic>)],
+        productIssues: [for (final c in (j['productIssues'] as List?) ?? const []) '$c'],
+        serviceIssues: [for (final c in (j['serviceIssues'] as List?) ?? const []) '$c'],
       );
 }
+
+/// A product picked on a complaint: how many and what was wrong with it.
+typedef ComplaintPick = ({String sku, num qty, String issue});
 
 /// What a complaint needs from the app it runs in.
 abstract class ComplaintBackend {
   Future<ComplaintsPage> list();
 
-  /// [orderRef] is the D2C order number or the distributor order id, as the app's API expects it.
+  /// [orderRef] is the D2C order number or the distributor order id, as the app's API expects it. A product complaint
+  /// sends [lines] (each with its issue); a service complaint sends its [issue] and no lines.
   Future<Complaint?> raise({
     required String orderRef,
-    required String category,
+    required String kind,
+    String? issue,
     required String description,
-    required List<({String sku, num qty})> lines,
+    required List<ComplaintPick> lines,
     required List<String> photos,
   });
 }
 
-String _rupees(num v) {
+/// The JSON body every app's complaint API takes (the order reference is added by the app).
+Map<String, dynamic> complaintBody({required String kind, String? issue, required String description, required List<ComplaintPick> lines, required List<String> photos}) => {
+      'kind': kind,
+      if (kind == 'service') 'issue': issue,
+      'description': description,
+      'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty, 'issue': l.issue}],
+      'photos': photos,
+    };
+
+String complaintRupees(num v) {
   final whole = v == v.roundToDouble();
   final s = whole ? v.round().toString() : v.toStringAsFixed(2);
   final parts = s.split('.');
@@ -140,11 +212,16 @@ String _date(DateTime d) {
 
 String _qty(num q) => q == q.roundToDouble() ? q.round().toString() : q.toString();
 
+/// "Dahi Cup · 3 · Short quantity · ₹63"
+String complaintLineText(ComplaintLine l, [String? fallbackIssue]) =>
+    [l.name, _qty(l.qty), if ((l.issue ?? fallbackIssue) != null) l.issue ?? fallbackIssue!, if (l.value > 0) complaintRupees(l.value)].join(' · ');
+
 Color _tone(Complaint c) => c.rejected ? Brand.danger : (c.closed || c.step >= 3 ? Brand.veg : Brand.warn);
 
 // ------------------------------------------------------------------ raise
 
-/// The form: what went wrong, which items (and how many), a description and photos.
+/// The form: what it is about (products or the service); for products, each product ticked with how many and what was
+/// wrong; for the service, what went wrong. Then a description and photos.
 class RaiseComplaintScreen extends StatefulWidget {
   const RaiseComplaintScreen({
     super.key,
@@ -152,7 +229,6 @@ class RaiseComplaintScreen extends StatefulWidget {
     required this.orderRef,
     required this.orderLabel,
     required this.lines,
-    this.categories = const [],
     this.forCustomer,
   });
 
@@ -160,7 +236,6 @@ class RaiseComplaintScreen extends StatefulWidget {
   final String orderRef;
   final String orderLabel;
   final List<ComplaintOrderLine> lines;
-  final List<String> categories;
 
   /// Set when someone raises it on a customer's behalf (a sales officer for their party).
   final String? forCustomer;
@@ -170,14 +245,12 @@ class RaiseComplaintScreen extends StatefulWidget {
 }
 
 class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
-  static const _fallback = [
-    'Product quality', 'Damaged / leaking pack', 'Short quantity', 'Wrong item delivered',
-    'Expired / short shelf life', 'Late delivery', 'Packaging defect', 'Other',
-  ];
-  late List<String> _categories = widget.categories.isNotEmpty ? widget.categories : _fallback;
-  String? _category;
+  /// 'product' or 'service'; null until picked
+  String? _kind;
+  String? _serviceIssue;
   final _note = TextEditingController();
   final Map<String, num> _qty = {};
+  final Map<String, String> _issue = {};
   final List<String> _photos = [];
   bool _busy = false;
   String? _error;
@@ -186,17 +259,23 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
   void initState() {
     super.initState();
     if (widget.lines.length == 1) _qty[widget.lines.first.sku] = widget.lines.first.qty;
-    if (widget.categories.isEmpty) {
-      widget.backend.list().then((p) {
-        if (mounted && p.categories.isNotEmpty) setState(() => _categories = p.categories);
-      }).catchError((_) {});
-    }
   }
 
   @override
   void dispose() {
     _note.dispose();
     super.dispose();
+  }
+
+  /// What the ticked products come to at the order's prices (null when the app has no prices).
+  num? get _claim {
+    if (widget.lines.every((l) => l.price == null)) return null;
+    num total = 0;
+    for (final l in widget.lines) {
+      final q = _qty[l.sku] ?? 0;
+      if (q > 0) total += q * (l.price ?? 0);
+    }
+    return (total * 100).round() / 100;
   }
 
   Future<void> _addPhoto(ImageSource source) async {
@@ -237,15 +316,23 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
     );
   }
 
+  /// What is still missing, or null when it can be sent.
+  String? get _problem {
+    if (_kind == null) return 'Tell us what the complaint is about.';
+    if (_kind == 'service') {
+      if (_serviceIssue == null) return 'Pick what went wrong.';
+    } else {
+      final picked = [for (final l in widget.lines) if ((_qty[l.sku] ?? 0) > 0) l];
+      if (picked.isEmpty) return 'Tick the products with the problem.';
+      final noIssue = picked.where((l) => _issue[l.sku] == null).toList();
+      if (noIssue.isNotEmpty) return 'Pick what was wrong with ${noIssue.first.name}.';
+    }
+    if (_note.text.trim().length < 5) return 'Tell us a little about the problem.';
+    return null;
+  }
+
   Future<void> _send() async {
-    final lines = [for (final e in _qty.entries) if (e.value > 0) (sku: e.key, qty: e.value)];
-    final problem = _category == null
-        ? 'Pick what went wrong.'
-        : lines.isEmpty
-            ? 'Pick the items the complaint is about.'
-            : _note.text.trim().length < 5
-                ? 'Tell us a little about the problem.'
-                : null;
+    final problem = _problem;
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -255,11 +342,13 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
       _error = null;
     });
     try {
+      final service = _kind == 'service';
       final c = await widget.backend.raise(
         orderRef: widget.orderRef,
-        category: _category!,
+        kind: _kind!,
+        issue: service ? _serviceIssue : null,
         description: _note.text.trim(),
-        lines: lines,
+        lines: service ? const [] : [for (final l in widget.lines) if ((_qty[l.sku] ?? 0) > 0) (sku: l.sku, qty: _qty[l.sku]!, issue: _issue[l.sku]!)],
         photos: _photos,
       );
       if (!mounted) return;
@@ -274,6 +363,16 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Widget _chip(String label, bool on, VoidCallback? tap) => ChoiceChip(
+        label: Text(label),
+        selected: on,
+        onSelected: tap == null ? null : (_) => tap(),
+        selectedColor: Brand.accentTint,
+        labelStyle: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: Brand.ink),
+        side: BorderSide(color: on ? Brand.accent : Brand.line),
+        showCheckmark: false,
+      );
+
   @override
   Widget build(BuildContext context) {
     Widget head(String t, [String? sub]) => Padding(
@@ -283,9 +382,10 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
             if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub, style: const TextStyle(fontSize: 13, color: Brand.muted))),
           ]),
         );
+    final claim = _kind == 'product' ? _claim : null;
 
     return Scaffold(
-      appBar: AppBar(title: Text('Report a problem', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+      appBar: AppBar(title: const Text('Report a problem', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -296,78 +396,97 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
               style: const TextStyle(fontSize: 13.5, color: Brand.muted, fontWeight: FontWeight.w600),
             ),
           ),
-          head('What went wrong?'),
+          head('What is it about?'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final c in _categories)
-                ChoiceChip(
-                  label: Text(c),
-                  selected: _category == c,
-                  onSelected: _busy ? null : (_) => setState(() => _category = c),
-                  selectedColor: Brand.accentTint,
-                  labelStyle: TextStyle(fontWeight: _category == c ? FontWeight.w700 : FontWeight.w500, color: Brand.ink),
-                  side: BorderSide(color: _category == c ? Brand.accent : Brand.line),
-                  showCheckmark: false,
-                ),
+            child: Row(children: [
+              Expanded(child: _KindCard(icon: Icons.inventory_2_outlined, title: 'Products', sub: 'Damaged, short, wrong, quality', on: _kind == 'product',
+                  onTap: _busy ? null : () => setState(() { _kind = 'product'; _error = null; }))),
+              const SizedBox(width: 10),
+              Expanded(child: _KindCard(icon: Icons.local_shipping_outlined, title: 'Something else', sub: 'Delivery, billing, staff', on: _kind == 'service',
+                  onTap: _busy ? null : () => setState(() { _kind = 'service'; _error = null; }))),
             ]),
           ),
-          head('Which items?', 'Tick the items with the problem, and how many'),
-          for (final l in widget.lines)
-            _LinePick(
-              line: l,
-              qty: _qty[l.sku] ?? 0,
-              onChanged: _busy ? null : (q) => setState(() => _qty[l.sku] = q),
+          if (_kind == 'product') ...[
+            head('Which products?', 'Tick each product with a problem, how many, and what was wrong'),
+            for (final l in widget.lines)
+              _LinePick(
+                line: l,
+                qty: _qty[l.sku] ?? 0,
+                issue: _issue[l.sku],
+                onQty: _busy ? null : (q) => setState(() => _qty[l.sku] = q),
+                onIssue: _busy ? null : (i) => setState(() => _issue[l.sku] = i),
+              ),
+            if (claim != null && claim > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: Row(children: [
+                  const Text('Claim', style: TextStyle(fontWeight: FontWeight.w700, color: Brand.muted)),
+                  const Spacer(),
+                  Text(complaintRupees(claim), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Brand.ink)),
+                ]),
+              ),
+          ],
+          if (_kind == 'service') ...[
+            head('What went wrong?'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final c in serviceIssues) _chip(c, _serviceIssue == c, _busy ? null : () => setState(() => _serviceIssue = c)),
+              ]),
             ),
-          head('Tell us more'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: TextField(
-              controller: _note,
-              enabled: !_busy,
-              minLines: 3,
-              maxLines: 6,
-              maxLength: 1000,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(hintText: 'What happened? e.g. 2 packets were leaking when they arrived'),
+          ],
+          if (_kind != null) ...[
+            head('Tell us more'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                controller: _note,
+                enabled: !_busy,
+                minLines: 3,
+                maxLines: 6,
+                maxLength: 1000,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(hintText: _kind == 'service' ? 'What happened? e.g. the order came at 2 pm instead of 7 am' : 'What happened? e.g. 2 packets were leaking when they arrived'),
+              ),
             ),
-          ),
-          head('Photos', 'Up to 3 - they help us sort it out faster'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Wrap(spacing: 10, runSpacing: 10, children: [
-              for (var i = 0; i < _photos.length; i++)
-                Stack(clipBehavior: Clip.none, children: [
-                  ClipRRect(
+            head('Photos', 'Up to 3 - they help us sort it out faster'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Wrap(spacing: 10, runSpacing: 10, children: [
+                for (var i = 0; i < _photos.length; i++)
+                  Stack(clipBehavior: Clip.none, children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(base64Decode(_photos[i]), width: 84, height: 84, fit: BoxFit.cover),
+                    ),
+                    Positioned(
+                      right: -6,
+                      top: -6,
+                      child: InkWell(
+                        onTap: _busy ? null : () => setState(() => _photos.removeAt(i)),
+                        child: const CircleAvatar(radius: 11, backgroundColor: Brand.ink, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                      ),
+                    ),
+                  ]),
+                if (_photos.length < 3)
+                  InkWell(
+                    onTap: _busy ? null : _pickSource,
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(base64Decode(_photos[i]), width: 84, height: 84, fit: BoxFit.cover),
-                  ),
-                  Positioned(
-                    right: -6,
-                    top: -6,
-                    child: InkWell(
-                      onTap: _busy ? null : () => setState(() => _photos.removeAt(i)),
-                      child: const CircleAvatar(radius: 11, backgroundColor: Brand.ink, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                    child: Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(border: Border.all(color: Brand.line, width: 1.5), borderRadius: BorderRadius.circular(10)),
+                      child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.add_a_photo_outlined, color: Brand.muted),
+                        SizedBox(height: 4),
+                        Text('Add', style: TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
+                      ]),
                     ),
                   ),
-                ]),
-              if (_photos.length < 3)
-                InkWell(
-                  onTap: _busy ? null : _pickSource,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    decoration: BoxDecoration(border: Border.all(color: Brand.line, width: 1.5), borderRadius: BorderRadius.circular(10)),
-                    child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(Icons.add_a_photo_outlined, color: Brand.muted),
-                      SizedBox(height: 4),
-                      Text('Add', style: TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
-                ),
-            ]),
-          ),
+              ]),
+            ),
+          ],
           if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 0), child: Text(_error!, style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))),
         ],
       ),
@@ -386,44 +505,110 @@ class _RaiseComplaintScreenState extends State<RaiseComplaintScreen> {
   }
 }
 
+class _KindCard extends StatelessWidget {
+  const _KindCard({required this.icon, required this.title, required this.sub, required this.on, required this.onTap});
+  final IconData icon;
+  final String title, sub;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: on ? Brand.accentTint : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: on ? Brand.accent : Brand.line, width: on ? 1.6 : 1),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, color: on ? Brand.accent : Brand.muted),
+            const SizedBox(height: 8),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Brand.ink)),
+            const SizedBox(height: 2),
+            Text(sub, style: const TextStyle(fontSize: 12, color: Brand.muted)),
+          ]),
+        ),
+      );
+}
+
+/// One product of the order: tick it, set how many (up to what was ordered) and pick what was wrong with it.
 class _LinePick extends StatelessWidget {
-  const _LinePick({required this.line, required this.qty, required this.onChanged});
+  const _LinePick({required this.line, required this.qty, required this.issue, required this.onQty, required this.onIssue});
   final ComplaintOrderLine line;
   final num qty;
-  final ValueChanged<num>? onChanged;
+  final String? issue;
+  final ValueChanged<num>? onQty;
+  final ValueChanged<String>? onIssue;
 
   @override
   Widget build(BuildContext context) {
     final on = qty > 0;
     final whole = line.qty == line.qty.roundToDouble();
-    return InkWell(
-      onTap: onChanged == null ? null : () => onChanged!(on ? 0 : line.qty),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 16, 4),
-        child: Row(children: [
-          Checkbox(value: on, onChanged: onChanged == null ? null : (v) => onChanged!(v == true ? line.qty : 0)),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(line.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: Brand.ink)),
-              Text('${_qty(line.qty)} on the order', style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: on ? Brand.accent : Brand.line, width: on ? 1.4 : 1),
+      ),
+      child: Column(children: [
+        InkWell(
+          onTap: onQty == null ? null : () => onQty!(on ? 0 : line.qty),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 4, 8, 4),
+            child: Row(children: [
+              Checkbox(value: on, onChanged: onQty == null ? null : (v) => onQty!(v == true ? line.qty : 0)),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(line.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: Brand.ink)),
+                  Text(
+                    '${_qty(line.qty)} on the order${line.price != null ? ' · ${complaintRupees(line.price!)} each' : ''}',
+                    style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                  ),
+                ]),
+              ),
+              if (on && whole && line.qty > 1)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'One less',
+                    onPressed: onQty == null || qty <= 1 ? null : () => onQty!(qty - 1),
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  Text(_qty(qty), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'One more',
+                    onPressed: onQty == null || qty >= line.qty ? null : () => onQty!(qty + 1),
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ]),
             ]),
           ),
-          if (on && whole && line.qty > 1)
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: onChanged == null || qty <= 1 ? null : () => onChanged!(qty - 1),
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
-              Text(_qty(qty), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: onChanged == null || qty >= line.qty ? null : () => onChanged!(qty + 1),
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-            ]),
-        ]),
-      ),
+        ),
+        if (on)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final i in productIssues)
+                  ChoiceChip(
+                    label: Text(i, style: const TextStyle(fontSize: 12.5)),
+                    selected: issue == i,
+                    onSelected: onIssue == null ? null : (_) => onIssue!(i),
+                    selectedColor: Brand.accentTint,
+                    labelStyle: TextStyle(fontWeight: issue == i ? FontWeight.w700 : FontWeight.w500, color: Brand.ink),
+                    side: BorderSide(color: issue == i ? Brand.accent : Brand.line),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ]),
+            ),
+          ),
+      ]),
     );
   }
 }
@@ -508,7 +693,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   }
 }
 
-/// One complaint in a list: number, order, what it is about and its status.
+/// One complaint in a list: what it is about, the order, its products and its status.
 class ComplaintTile extends StatelessWidget {
   const ComplaintTile({super.key, required this.complaint, this.showCustomer = false, this.onChanged});
   final Complaint complaint;
@@ -518,6 +703,7 @@ class ComplaintTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = complaint;
+    final who = c.party ?? c.customer;
     return InkWell(
       onTap: () async {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ComplaintDetailScreen(complaint: c)));
@@ -528,18 +714,24 @@ class ComplaintTile extends StatelessWidget {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(c.category, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Brand.ink)),
+              Text(c.headline, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Brand.ink)),
               const SizedBox(height: 2),
               Text(
                 [
-                  if (showCustomer && c.customer.isNotEmpty) c.customer,
+                  if (showCustomer && who.isNotEmpty) who,
                   'Order ${c.orderRef}',
                   _date(c.createdAt),
+                  if (c.raisedBy == 'officer') 'raised by you' else if (c.raisedBy == 'party') 'raised by the party',
                 ].join(' · '),
                 style: const TextStyle(fontSize: 12.5, color: Brand.muted),
               ),
+              for (final l in c.items.take(3))
+                Text(complaintLineText(l, c.category), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.ink)),
               const SizedBox(height: 6),
-              Text(c.status, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _tone(c))),
+              Text(
+                c.salesReturn != null ? 'Sales return ${c.salesReturn!['number']} issued' : c.status,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _tone(c)),
+              ),
             ]),
           ),
           Text(c.complaintNo, style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
@@ -552,7 +744,7 @@ class ComplaintTile extends StatelessWidget {
 
 // ------------------------------------------------------------------ detail
 
-/// One complaint followed to the end: the steps, the latest word from us, the refund or credit note, and what was reported.
+/// One complaint followed to the end: the steps, the latest word from us, the refund or sales return, and what was reported.
 class ComplaintDetailScreen extends StatelessWidget {
   const ComplaintDetailScreen({super.key, required this.complaint, this.justRaised = false});
   final Complaint complaint;
@@ -561,7 +753,7 @@ class ComplaintDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = complaint;
-    final money = c.refund ?? c.creditNote;
+    final money = c.refund ?? c.salesReturn;
     Widget band() => Container(height: 8, color: Brand.surface);
     Widget row(String k, String v) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
@@ -597,29 +789,29 @@ class ComplaintDetailScreen extends StatelessWidget {
             band(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: Text(c.refund != null ? 'Refund' : 'Credit note', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Brand.ink)),
+              child: Text(c.refund != null ? 'Refund' : 'Sales return', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Brand.ink)),
             ),
             if (c.refund != null) ...[
-              row('Amount', _rupees((c.refund!['value'] as num?) ?? 0)),
+              row('Amount', complaintRupees((c.refund!['value'] as num?) ?? 0)),
               if (c.refund!['mode'] != null) row('Paid by', '${c.refund!['mode']}'),
               if (c.refund!['ref'] != null) row('Reference', '${c.refund!['ref']}'),
               if (c.refund!['date'] != null) row('Date', '${c.refund!['date']}'),
             ] else ...[
-              row('Number', '${c.creditNote!['number']}'),
-              row('Amount', _rupees((c.creditNote!['value'] as num?) ?? 0)),
-              if (c.creditNote!['date'] != null) row('Date', '${c.creditNote!['date']}'),
+              row('Number', '${c.salesReturn!['number']}'),
+              row('Amount', complaintRupees((c.salesReturn!['value'] as num?) ?? 0)),
+              if (c.salesReturn!['date'] != null) row('Date', '${c.salesReturn!['date']}'),
             ],
           ],
           band(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-            child: Text('What you reported', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Brand.ink)),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+            child: Text('What was reported', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Brand.ink)),
           ),
           row('Order', c.orderRef),
-          if (c.customer.isNotEmpty) row('Customer', c.customer),
-          row('Problem', c.category),
-          row('Items', c.items.map((i) => '${i.name} × ${_qty(i.qty)}').join('\n')),
-          row('Value', _rupees(c.claimValue)),
+          if ((c.party ?? c.customer).isNotEmpty) row('Customer', c.party ?? c.customer),
+          if (c.isService) row('Problem', c.issue ?? c.category),
+          if (!c.isService && c.items.isNotEmpty) row('Products', c.items.map((l) => complaintLineText(l, c.category)).join('\n')),
+          if (c.claimValue > 0) row('Value', complaintRupees(c.claimValue)),
           row('Raised on', _date(c.createdAt)),
           if (c.photos > 0) row('Photos', '${c.photos} sent'),
           Padding(

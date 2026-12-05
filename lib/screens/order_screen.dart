@@ -370,7 +370,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                       backend: ref.read(complaintsProvider),
                       orderRef: o.orderNo,
                       orderLabel: 'Order ${o.orderNo} · ${_day(o.createdAt)}',
-                      lines: [for (final i in o.items) ComplaintOrderLine(sku: i.sku, name: i.name, qty: i.qty)],
+                      lines: [for (final i in o.items) ComplaintOrderLine(sku: i.sku, name: i.name, qty: i.qty, price: i.free ? 0 : (i.qty > 0 ? i.lineTotal / i.qty : i.unitPrice))],
                     ),
                   )),
                   icon: const Icon(Icons.support_agent_outlined, size: 20),
