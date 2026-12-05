@@ -182,12 +182,12 @@ class AccountStore extends Notifier<Account> {
 
   /// Places the order on the signed-in account. On success it is remembered, along with the
   /// delivery details for next time. Throws [ApiException] asking to sign in when there is no account.
-  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false, String? code}) async {
+  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false, bool payWallet = false, String? code}) async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in or create an account to place your order.');
     final Order o;
     try {
-      o = await _api.placeOrder(token: t, customer: who, notes: notes, lines: lines, payOnline: payOnline, code: code);
+      o = await _api.placeOrder(token: t, customer: who, notes: notes, lines: lines, payOnline: payOnline, payWallet: payWallet, code: code);
     } on ApiException catch (e) {
       if (e.message.contains('sign in')) await _sessionEnded();
       rethrow;

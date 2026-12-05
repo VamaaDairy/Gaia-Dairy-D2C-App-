@@ -9,6 +9,7 @@ import '../store/catalog.dart';
 import '../store/core.dart';
 import '../store/map.dart';
 import '../store/quote.dart';
+import '../store/wallet.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -30,6 +31,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   /// Pay online (Easebuzz) rather than cash - the default whenever the server takes online payments.
   bool _online = true;
+
+  /// Pay from the Gaia wallet (only when it holds enough for the whole order).
+  bool _wallet = false;
   bool _detailsMissing = false;
   String? _error;
 
@@ -41,6 +45,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     super.initState();
     ref.read(mapProvider.notifier).load();
     _checkArea();
+    // the wallet balance decides whether "Pay from Gaia wallet" can be chosen
+    WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(walletProvider.notifier).refresh());
   }
 
   /// Orders are taken only in Raipur and a few km around it: says so up front instead of after "Place order".
@@ -86,9 +92,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final nav = Navigator.of(context);
     setState(() => _placing = true);
     try {
-      final online = _online && (ref.read(catalogProvider).catalog?.payOnline ?? false);
+      final wallet = _wallet;
+      final online = !wallet && _online && (ref.read(catalogProvider).catalog?.payOnline ?? false);
       final code = ref.read(couponProvider);
-      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, code: code);
+      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, payWallet: wallet, code: code);
+      if (wallet) ref.read(walletProvider.notifier).refresh();
       cart.clear();
       ref.read(couponProvider.notifier).remove();
       // the order exists, waiting for its money: pay now; if it does not go through, the order screen
@@ -131,7 +139,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final total = quote?.total ?? cartState.total;
     final count = cartState.count;
     final payOnline = ref.watch(catalogProvider.select((c) => c.catalog?.payOnline ?? false));
-    final online = payOnline && _online;
+    final walletBal = ref.watch(walletProvider.select((w) => w.balance));
+    final walletOk = walletBal != null && walletBal >= total && total > 0;
+    // the balance went down (or the cart grew) after choosing the wallet: fall back to the other options
+    if (_wallet && !walletOk) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _wallet = false);
+      });
+    }
+    final wallet = _wallet && walletOk;
+    final online = payOnline && _online && !wallet;
     final who = ref.watch(accountProvider.select((a) => a.customer));
 
     return Scaffold(
@@ -193,13 +210,29 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ),
           const SizedBox(height: 18),
           const _Step('3', 'Payment'),
+          if (walletBal != null && walletBal > 0) ...[
+            Opacity(
+              opacity: walletOk ? 1 : 0.55,
+              child: _PayOption(
+                icon: Icons.savings_outlined,
+                title: 'Pay from Gaia wallet',
+                sub: walletOk ? 'Balance ${rupees(walletBal)} - ${rupees(walletBal - total)} left after this order' : 'Balance ${rupees(walletBal)} - not enough for this order',
+                selected: wallet,
+                onTap: walletOk ? () => setState(() => _wallet = true) : () {},
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (payOnline) ...[
             _PayOption(
               icon: Icons.account_balance_wallet_outlined,
               title: 'Pay online',
               sub: 'UPI, cards, net banking - secured by Easebuzz',
-              selected: _online,
-              onTap: () => setState(() => _online = true),
+              selected: online,
+              onTap: () => setState(() {
+                _online = true;
+                _wallet = false;
+              }),
             ),
             const SizedBox(height: 10),
           ],
@@ -207,8 +240,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             icon: Icons.payments_outlined,
             title: 'Cash on delivery',
             sub: 'Pay when your order arrives',
-            selected: !_online || !payOnline,
-            onTap: () => setState(() => _online = false),
+            selected: !wallet && (!_online || !payOnline),
+            onTap: () => setState(() {
+              _online = false;
+              _wallet = false;
+            }),
           ),
           const SizedBox(height: 18),
           const CartOffers(),
@@ -220,7 +256,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         child: Row(children: [
           Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(rupees(total), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-            Text('$count ${count == 1 ? 'item' : 'items'} · ${online ? 'online' : 'cash'}', style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
+            Text('$count ${count == 1 ? 'item' : 'items'} · ${wallet ? 'wallet' : online ? 'online' : 'cash'}', style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
           ]),
           const SizedBox(width: 16),
           Expanded(

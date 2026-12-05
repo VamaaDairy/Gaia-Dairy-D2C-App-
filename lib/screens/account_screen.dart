@@ -13,6 +13,7 @@ import 'edit_profile_screen.dart';
 import 'invoice_screen.dart';
 import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
+import 'wallet_screen.dart';
 
 /// Who you are (name, number, delivery address - all editable), your orders and
 /// subscriptions, the partner logins, and about the app.
@@ -139,6 +140,13 @@ class AccountScreen extends ConsumerWidget {
           band(),
           heading('Your account'),
           _Row(icon: Icons.receipt_long_outlined, title: 'Your orders', subtitle: 'Track, see past orders, order again', onTap: () => _go(context, const OrdersScreen())),
+          gap(),
+          _Row(
+            icon: Icons.savings_outlined,
+            title: 'Gaia wallet',
+            subtitle: 'Balance, and money in and out',
+            onTap: () => _go(context, const WalletScreen()),
+          ),
           gap(),
           _Row(
             icon: Icons.support_agent_outlined,

@@ -83,11 +83,13 @@ class Api {
     String? notes,
     required List<CartLine> lines,
     bool payOnline = false,
+    bool payWallet = false,
     String? code,
   }) async {
     final body = jsonEncode({
-      // online: the order waits for its payment (startPayment) before it reaches the team
-      'paymentMethod': payOnline ? 'online' : 'cod',
+      // online: the order waits for its payment (startPayment) before it reaches the team;
+      // wallet: paid at once from the Gaia wallet (the server refuses it when the balance is short)
+      'paymentMethod': payWallet ? 'wallet' : payOnline ? 'online' : 'cod',
       'name': customer.name,
       'phone': customer.phone,
       'address': customer.address,
@@ -353,6 +355,9 @@ class Api {
     final j = await _send(() => _http.get(_u('/geo/route').replace(queryParameters: {'from': '${from.lat},${from.lng}', 'to': '${to.lat},${to.lng}'})));
     return RoutePath.fromJson(j);
   }
+
+  /// The Gaia wallet: { balance, entries: [{ amount, balanceAfter, kind, label, orderNo, complaintNo, note, at }] }.
+  Future<Map<String, dynamic>> wallet(String token) => _send(() => _http.get(_u('/wallet'), headers: _bearer(token)));
 
   /// The customer's complaints and the problem types they can pick.
   Future<Map<String, dynamic>> complaints(String token) => _send(() => _http.get(_u('/complaints'), headers: _bearer(token)));
