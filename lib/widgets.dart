@@ -504,7 +504,7 @@ class SiteProductCard extends StatelessWidget {
           const SizedBox(height: 8),
           SizedBox(
             height: 46,
-            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3, color: Brand.title)),
+            child: Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3, color: Brand.ink)),
           ),
           SizedBox(
             height: 21,

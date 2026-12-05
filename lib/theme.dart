@@ -19,7 +19,7 @@ class Brand {
   static const Color line = Color(0xFFE6E2CC);
   static const Color surface = Color(0xFFEFECD9); // a shade darker than the page, for soft panels
   static const Color page = Color(0xFFF7F5E8); // the website's cream
-  static const Color title = Color(0xFF2C3C4D); // product names, as on the website
+  static const Color title = Color(0xFF2F3992); // product names: the Gaia blue, as every other text (not the near-black)
   static const Color lavender = Color(0xFFD5D7E9); // the website's cards and bars
   static const Color card = Color(0xFFE6E7F2); // a lighter lavender for the app's own cards (orders, account)
   static const Color photo = Color(0xFFE9E9E9); // the light grey the website's product photos are shot on
