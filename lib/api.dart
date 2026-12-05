@@ -69,6 +69,13 @@ class Api {
     return ((j['banners'] as List?) ?? []).map((e) => ShopBanner.fromJson(e as Map<String, dynamic>, base: _base)).toList();
   }
 
+  /// Can this address get deliveries? null when yes; otherwise the reason to show. Orders are taken only in Raipur
+  /// and a few km around it - anyone can still browse.
+  Future<String?> deliveryArea(Customer c) async {
+    final j = await _send(() => _http.post(_u('/area'), headers: _json, body: jsonEncode({'lat': c.lat, 'lng': c.lng, 'pincode': c.pincode.isEmpty ? null : c.pincode})));
+    return j['ok'] == true ? null : (j['message'] as String? ?? 'We do not deliver to this address yet.');
+  }
+
   /// Places an order for the signed-in customer ([token] from sign-in; the backend requires it).
   Future<Order> placeOrder({
     required String token,

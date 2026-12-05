@@ -6,6 +6,7 @@ import '../models.dart';
 import '../store/account.dart';
 import '../store/cart.dart';
 import '../store/catalog.dart';
+import '../store/core.dart';
 import '../store/map.dart';
 import '../store/quote.dart';
 import '../theme.dart';
@@ -32,10 +33,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   bool _detailsMissing = false;
   String? _error;
 
+  /// Why this address cannot get deliveries (outside Raipur + a few km); null when it can or is not known yet.
+  String? _outside;
+
   @override
   void initState() {
     super.initState();
     ref.read(mapProvider.notifier).load();
+    _checkArea();
+  }
+
+  /// Orders are taken only in Raipur and a few km around it: says so up front instead of after "Place order".
+  Future<void> _checkArea() async {
+    final who = ref.read(accountProvider).customer;
+    if (who.lat == null && who.pincode.isEmpty) return;
+    try {
+      final why = await ref.read(apiProvider).deliveryArea(who);
+      if (mounted) setState(() => _outside = why);
+    } catch (_) {} // the server checks again when the order is placed
   }
 
   @override
@@ -48,6 +63,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _editDetails() async {
     await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
     if (mounted) setState(() => _detailsMissing = !_detailsOk(ref.read(accountProvider).customer));
+    await _checkArea();
   }
 
   bool _detailsOk(Customer c) {
@@ -88,7 +104,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (!mounted) return;
       setState(() {
         _placing = false;
-        _error = e.message;
+        if (e.message.contains('You can still browse')) {
+          _outside = e.message;
+        } else {
+          _error = e.message;
+        }
       });
       // signed out meanwhile (e.g. signed in on another phone): sign in again, then try once more
       if (e.message.contains('sign in') && await CustomerLoginScreen.ensure(context, reason: 'Please sign in again to place your order.') && mounted) {
@@ -120,6 +140,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
+          if (_outside != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: const Color(0xFFFDECEE), borderRadius: BorderRadius.circular(14)),
+              child: Row(children: [
+                const Icon(Icons.location_off_outlined, color: Brand.danger, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_outside!, style: const TextStyle(color: Color(0xFFB3202D), fontWeight: FontWeight.w600))),
+              ]),
+            ),
           if (_error != null)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -194,7 +225,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           const SizedBox(width: 16),
           Expanded(
             child: FilledButton(
-              onPressed: _placing ? null : _place,
+              onPressed: _placing || _outside != null ? null : _place,
               style: FilledButton.styleFrom(backgroundColor: Brand.veg),
               child: _placing
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
