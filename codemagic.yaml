@@ -1,7 +1,7 @@
 # Codemagic: builds, signs and uploads the Gaia Dairy Android app to Google Play.
 #
-#   push / merge to main  ->  Play "Closed testing" track (alpha; testers get it after Play's review)
-#   tag v1.2.3            ->  Play "Production" as a DRAFT (press "Send for review" in Play Console)
+#   push / merge to main  ->  Play "Production", sent for Google's review and rolled out to everyone once approved.
+#   Bump the version in pubspec.yaml before merging anything users should see as a new version.
 #
 # Secrets never live in this repo. In Codemagic (Team settings):
 #   - Code signing identities > Android keystores: the Play upload keystore, reference name "gaia_upload_key"
@@ -61,8 +61,8 @@ definitions:
       - $HOME/.gradle/caches
 
 workflows:
-  android-closed:
-    name: Android -> Play closed testing
+  android-production:
+    name: Android -> Play production
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment: *android_env
@@ -83,29 +83,5 @@ workflows:
     publishing:
       google_play:
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: alpha
-        submit_as_draft: false
-
-  android-production:
-    name: Android -> Play production (draft)
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment: *android_env
-    cache: *cache
-    triggering:
-      events:
-        - tag
-      tag_patterns:
-        - pattern: v*
-          include: true
-    scripts:
-      - *key_properties
-      - *pub_get
-      - *tests
-      - *build_aab
-    artifacts: *artifacts
-    publishing:
-      google_play:
-        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
         track: production
-        submit_as_draft: true
+        submit_as_draft: false
