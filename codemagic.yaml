@@ -1,6 +1,6 @@
 # Codemagic: builds, signs and uploads the Gaia Dairy Android app to Google Play.
 #
-#   push / merge to main  ->  Play "Internal testing" track (testers get it in minutes)
+#   push / merge to main  ->  Play "Closed testing" track (alpha; testers get it after Play's review)
 #   tag v1.2.3            ->  Play "Production" as a DRAFT (press "Send for review" in Play Console)
 #
 # Secrets never live in this repo. In Codemagic (Team settings):
@@ -61,8 +61,8 @@ definitions:
       - $HOME/.gradle/caches
 
 workflows:
-  android-internal:
-    name: Android -> Play internal testing
+  android-closed:
+    name: Android -> Play closed testing
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment: *android_env
@@ -83,7 +83,7 @@ workflows:
     publishing:
       google_play:
         credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: internal
+        track: alpha
         submit_as_draft: false
 
   android-production:
