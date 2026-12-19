@@ -64,8 +64,8 @@ class AccountStore extends Notifier<Account> {
   /// Signs in to an existing account, or with [signUp] creates one (name needed).
   /// The account's saved delivery address pre-fills checkout.
   /// Creating needs the SMS code ([otp]) sent by [sendOtp].
-  Future<void> signIn(String phone, String pin, {String name = '', bool signUp = false, String otp = ''}) async =>
-      _finishSignIn(await _api.customerLogin(phone, pin, name: name, signUp: signUp, otp: otp));
+  Future<void> signIn(String phone, String pin, {String name = '', bool signUp = false, String otp = '', Map<String, dynamic>? details}) async =>
+      _finishSignIn(await _api.customerLogin(phone, pin, name: name, signUp: signUp, otp: otp, details: details));
 
   /// Texts a code to [phone] - to confirm a new account's number, or with [reset] to recover a PIN.
   /// Returns the seconds until another code may be asked for.

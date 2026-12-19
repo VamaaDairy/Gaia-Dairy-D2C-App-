@@ -82,8 +82,11 @@ class DeliveryRule {
 }
 
 class Catalog {
-  Catalog({required this.rule, required this.categories, required this.products, this.payOnline = false});
+  Catalog({required this.rule, required this.categories, required this.products, this.payOnline = false, this.referral});
   final DeliveryRule rule;
+
+  /// Refer & Earn as the office set it; null while it is off.
+  final ReferralOffer? referral;
 
   /// The server can take online payments (Easebuzz); otherwise only cash on delivery.
   final bool payOnline;
@@ -97,6 +100,7 @@ class Catalog {
       categories: ((j['categories'] as List?) ?? []).map((e) => MenuCategory.fromJson(e as Map<String, dynamic>)).toList(),
       products: ((j['products'] as List?) ?? []).map((e) => Product.fromJson(e as Map<String, dynamic>)).toList(),
       payOnline: ((shop['paymentMethods'] as List?) ?? const []).contains('online'),
+      referral: shop['referral'] is Map<String, dynamic> ? ReferralOffer.fromJson(shop['referral'] as Map<String, dynamic>) : null,
     );
   }
 }
@@ -975,4 +979,46 @@ class CartQuote {
       hints: [for (final h in (j['hints'] as List?) ?? const []) h.toString()],
     );
   }
+}
+
+/// We deliver only in Raipur (Chhattisgarh): 4920xx.
+bool isRaipurPincode(String p) => RegExp(r'^4920\d{2}$').hasMatch(p.trim());
+
+/// What each side gets when a friend's first order is delivered.
+class ReferralOffer {
+  const ReferralOffer({required this.referrerAmount, required this.friendAmount, this.minOrder = 0});
+  final double referrerAmount;
+  final double friendAmount;
+  final double minOrder;
+
+  factory ReferralOffer.fromJson(Map<String, dynamic> j) => ReferralOffer(referrerAmount: _num(j['referrerAmount']), friendAmount: _num(j['friendAmount']), minOrder: _num(j['minOrder']));
+}
+
+class ReferredFriend {
+  const ReferredFriend({required this.name, required this.rewarded, required this.amount, required this.joinedAt});
+  final String name;
+  final bool rewarded;
+  final double amount;
+  final DateTime joinedAt;
+}
+
+/// The customer's Refer & Earn: their code, what they earned and who joined.
+class Referral {
+  const Referral({required this.code, required this.earned, required this.friends, this.offer});
+  final String code;
+  final double earned;
+  final List<ReferredFriend> friends;
+
+  /// null while the office has it switched off
+  final ReferralOffer? offer;
+
+  factory Referral.fromJson(Map<String, dynamic> j) => Referral(
+        code: (j['code'] as String?) ?? '',
+        earned: _num(j['earned']),
+        offer: j['offer'] is Map<String, dynamic> ? ReferralOffer.fromJson(j['offer'] as Map<String, dynamic>) : null,
+        friends: [
+          for (final f in ((j['friends'] as List?) ?? const []).cast<Map<String, dynamic>>())
+            ReferredFriend(name: '${f['name']}', rewarded: f['rewarded'] == true, amount: _num(f['amount']), joinedAt: DateTime.tryParse('${f['joinedAt']}')?.toLocal() ?? DateTime.now()),
+        ],
+      );
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../complaints.dart';
 import '../config.dart';
 import '../store/account.dart';
+import '../store/catalog.dart';
 import '../store/complaints.dart';
 import '../store/subscriptions.dart';
 import '../theme.dart';
@@ -13,6 +14,7 @@ import 'edit_profile_screen.dart';
 import 'invoice_screen.dart';
 import 'my_calendar_screen.dart';
 import 'orders_screen.dart';
+import 'refer_screen.dart';
 import 'wallet_screen.dart';
 
 /// Who you are (name, number, delivery address - all editable), your orders and
@@ -147,6 +149,16 @@ class AccountScreen extends ConsumerWidget {
             subtitle: 'Balance, and money in and out',
             onTap: () => _go(context, const WalletScreen()),
           ),
+          // only while the office has Refer & Earn switched on
+          if (acc.signedIn && ref.watch(catalogProvider).catalog?.referral != null) ...[
+            gap(),
+            _Row(
+              icon: Icons.card_giftcard_outlined,
+              title: 'Refer & Earn',
+              subtitle: 'Share your code, both of you get wallet money',
+              onTap: () => _go(context, const ReferScreen()),
+            ),
+          ],
           gap(),
           _Row(
             icon: Icons.support_agent_outlined,
