@@ -52,7 +52,8 @@ void main() {
   testWidgets('with paid deliveries: the payment line, no set-up prompt', (t) async {
     await _show(t, {'state': 'active', 'required': true, 'available': true, 'kind': 'upi', 'charges': [], 'unpaid': 0},
         pack: {'daysLeft': 12, 'open': null, 'unpaid': false, 'period': {'unit': 'month', 'len': 1}});
-    expect(find.text('12 paid deliveries left'), findsOneWidget);
+    expect(find.text('12'), findsWidgets);
+    expect(find.text('Deliveries left'), findsOneWidget);
     expect(find.text('Pay to start your deliveries'), findsNothing);
   });
 }

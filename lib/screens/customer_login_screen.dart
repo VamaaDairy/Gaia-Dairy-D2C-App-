@@ -1,15 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
 import '../models.dart';
 import '../store/catalog.dart';
 import '../store/core.dart';
-import 'address_picker_screen.dart';
+import 'addresses_screen.dart';
+import '../form_parts.dart';
 import '../pin_pad.dart';
 import '../store/account.dart';
 import '../store/biometric.dart';
@@ -58,7 +60,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   String? _codeFrom; // whose code it is, once checked
   DateTime? _dob, _anniversary;
   PickedLocation? _spot;
-  bool _locating = false;
+  Uint8List? _photo;
   final _otp = TextEditingController();
   late _Mode _mode = widget.startWithSignUp ? _Mode.signUp : _Mode.signIn;
   late _Step _step = _first;
@@ -141,15 +143,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         ? 'Please enter your first name.'
         : _last.text.trim().isEmpty
             ? 'Please enter your last name.'
-            : _house.text.trim().isEmpty
-                ? 'Enter your flat or house number.'
-                : _street.text.trim().length < 3
-                    ? 'Enter your street, society or colony.'
-                    : !isRaipurPincode(_pincode.text)
-                        ? 'Enter a Raipur pincode (4920xx). We deliver only in Raipur.'
-                        : _spot == null
-                            ? 'Choose your current location or locate it on the map.'
-                            : null;
+            : addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text, spot: _spot);
     if (miss != null) return setState(() => _error = miss);
     // a friend's code is checked now, so a typo is fixed before the SMS code is used up
     final code = _code.text.trim().toUpperCase();
@@ -272,11 +266,15 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       return;
     }
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final store = ref.read(accountProvider.notifier);
     final ok = await _run(() => _mode == _Mode.reset
         ? store.resetPin(_digits, _otp.text, _pin.text)
         : store.signIn(_digits, _pin.text, name: '${_name.text.trim()} ${_last.text.trim()}', signUp: true, otp: _otp.text, details: _details()));
-    if (ok) return _done(nav, offerBiometric: true);
+    if (ok) {
+      if (_mode == _Mode.signUp) unawaited(_sendPhoto(messenger));
+      return _done(nav, offerBiometric: true);
+    }
     // a wrong or expired code is the likely reason: back to the code step
     if (mounted && _error != null && _error!.contains('code')) {
       setState(() {
@@ -385,16 +383,6 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     );
   }
 
-  Widget _errorBox() => _error == null
-      ? const SizedBox.shrink()
-      : Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFFFDECEE), borderRadius: BorderRadius.circular(12)),
-          child: Text(_error!, style: const TextStyle(color: Color(0xFFB3202D), fontWeight: FontWeight.w600)),
-        );
-
   /// A short phone: smaller logo and title, so the number and the pad both fit without scrolling.
   bool get _compact => MediaQuery.sizeOf(context).height < 700;
 
@@ -489,46 +477,6 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         if (_code.text.trim().isNotEmpty) 'referralCode': _code.text.trim().toUpperCase(),
       };
 
-  /// The pin from the phone's GPS, without opening the map.
-  Future<void> _currentLocation() async {
-    setState(() {
-      _locating = true;
-      _error = null;
-    });
-    String? problem;
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        problem = 'Turn on the phone\'s location (GPS), or locate your home on the map.';
-      } else {
-        var perm = await Geolocator.checkPermission();
-        if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-        if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-          problem = 'Allow location for Gaia, or locate your home on the map.';
-        } else {
-          final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-          PickedLocation? named;
-          try {
-            named = await ref.read(apiProvider).reverse(p.latitude, p.longitude);
-          } catch (_) {}
-          _setSpot(named ?? PickedLocation(lat: p.latitude, lng: p.longitude, address: 'Your current location'));
-        }
-      }
-    } catch (_) {
-      problem = 'Could not get your location. Locate your home on the map instead.';
-    }
-    if (mounted) {
-      setState(() {
-        _locating = false;
-        if (problem != null) _error = problem;
-      });
-    }
-  }
-
-  Future<void> _onMap() async {
-    final p = await Navigator.of(context).push<PickedLocation>(MaterialPageRoute(builder: (_) => AddressPickerScreen(initial: _spot)));
-    if (p != null && mounted) _setSpot(p);
-  }
-
   void _setSpot(PickedLocation p) => setState(() {
         _spot = p;
         _error = null;
@@ -536,33 +484,62 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         if (_pincode.text.trim().isEmpty && p.pincode != null && isRaipurPincode(p.pincode!)) _pincode.text = p.pincode!;
       });
 
-  Future<void> _pickDate(bool birthday) async {
-    final now = DateTime.now();
-    final was = birthday ? _dob : _anniversary;
-    final d = await showDatePicker(
+  /// Optional: a photo of the gate or door, sent once the account exists.
+  Future<void> _pickPhoto() async {
+    final from = await showModalBottomSheet<ImageSource>(
       context: context,
-      initialDate: was ?? DateTime(now.year - (birthday ? 25 : 5), now.month, now.day),
-      firstDate: DateTime(1920),
-      lastDate: now,
-      helpText: birthday ? 'Date of birth' : 'Marriage anniversary',
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take a photo'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from photos'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+        ]),
+      ),
     );
-    if (d != null) setState(() => birthday ? _dob = d : _anniversary = d);
+    if (from == null) return;
+    try {
+      final f = await ImagePicker().pickImage(source: from, maxWidth: 1600, maxHeight: 1600, imageQuality: 75);
+      final bytes = await f?.readAsBytes();
+      if (bytes == null || !mounted) return;
+      setState(() {
+        _error = bytes.length > 3500000 ? 'That photo is too large. Try another one.' : null;
+        if (_error == null) _photo = bytes;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open the ${from == ImageSource.camera ? 'camera' : 'photos'}. Check the app\'s permissions.');
+    }
   }
 
-  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  /// The account is made either way: a photo that does not go through can be added from Account later.
+  Future<void> _sendPhoto(ScaffoldMessengerState messenger) async {
+    final bytes = _photo, t = ref.read(accountProvider.notifier).token;
+    if (bytes == null || t == null) return;
+    _photo = null;
+    try {
+      await ref.read(apiProvider).addDeliverySpotPhoto(t, base64Encode(bytes));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Your gate photo was not saved. Add it from Account, Delivery spot photos.')));
+    }
+  }
 
-  Widget _dateField(String label, DateTime? value, bool birthday) => InkWell(
-        onTap: _busy ? null : () => _pickDate(birthday),
-        borderRadius: BorderRadius.circular(Brand.radius),
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: '$label (optional)',
-            prefixIcon: Icon(birthday ? Icons.cake_outlined : Icons.favorite_outline),
-            suffixIcon: value == null ? null : IconButton(icon: const Icon(Icons.close_rounded, size: 18), onPressed: () => setState(() => birthday ? _dob = null : _anniversary = null)),
-          ),
-          child: Text(value == null ? '' : '${value.day} ${_months[value.month - 1]} ${value.year}'),
-        ),
-      );
+  Widget _photoRow() {
+    final p = _photo;
+    return Row(children: [
+      if (p != null) ...[
+        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(p, width: 56, height: 56, fit: BoxFit.cover, cacheWidth: 168)),
+        const SizedBox(width: 12),
+      ],
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Photo of your gate or door (optional)', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(p == null ? 'Helps the delivery partner find you.' : 'Saved with your account.', style: const TextStyle(color: Brand.muted, fontSize: 13)),
+        ]),
+      ),
+      if (p != null) IconButton(tooltip: 'Remove photo', icon: const Icon(Icons.close_rounded, size: 20), onPressed: _busy ? null : () => setState(() => _photo = null)),
+      TextButton(onPressed: _busy ? null : _pickPhoto, child: Text(p == null ? 'Add' : 'Change')),
+    ]);
+  }
 
   Widget _field(TextEditingController c, String label, IconData icon, {List<String> hints = const [], TextInputType? type, int? max}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -579,7 +556,6 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       );
 
   Widget _nameStep() {
-    final spot = _spot;
     final offer = ref.watch(catalogProvider).catalog?.referral;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _logo(),
@@ -593,9 +569,10 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         const SizedBox(width: 10),
         Expanded(child: _field(_last, 'Last name', Icons.person_outline, hints: const [AutofillHints.familyName])),
       ]),
-      _dateField('Date of birth', _dob, true),
+      OptionalDateField(label: 'Date of birth', icon: Icons.cake_outlined, value: _dob, enabled: !_busy, onChanged: (d) => setState(() => _dob = d)),
       const SizedBox(height: 12),
-      _dateField('Marriage anniversary', _anniversary, false),
+      OptionalDateField(
+          label: 'Marriage anniversary', icon: Icons.favorite_outline, value: _anniversary, yearsBack: 5, enabled: !_busy, onChanged: (d) => setState(() => _anniversary = d)),
       const SizedBox(height: 24),
       const Text('Delivery address', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
       const SizedBox(height: 12),
@@ -604,36 +581,9 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       _field(_landmark, 'Landmark (optional)', Icons.place_outlined),
       _field(_pincode, 'Pincode', Icons.pin_drop_outlined, hints: const [AutofillHints.postalCode], type: TextInputType.number, max: 6),
       const SizedBox(height: 8),
-      const Text('Your location', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 4),
-      const Text('So the delivery partner finds your door.', style: TextStyle(color: Brand.muted, fontSize: 13.5)),
-      const SizedBox(height: 12),
-      if (spot != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.check_circle_rounded, color: Brand.veg, size: 20),
-            const SizedBox(width: 8),
-            Expanded(child: Text(spot.address, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35))),
-          ]),
-        ),
-      Row(children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _busy || _locating ? null : _currentLocation,
-            icon: _locating ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location_rounded, size: 18),
-            label: const Text('Current location'),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _busy || _locating ? null : _onMap,
-            icon: const Icon(Icons.map_outlined, size: 18),
-            label: const Text('Locate on map'),
-          ),
-        ),
-      ]),
+      SpotPicker(spot: _spot, enabled: !_busy, onPicked: _setSpot, onProblem: (m) => setState(() => _error = m)),
+      const SizedBox(height: 22),
+      _photoRow(),
       if (offer != null) ...[
         const SizedBox(height: 24),
         TextField(
@@ -654,7 +604,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         ),
       ],
       const SizedBox(height: 20),
-      _errorBox(),
+      FormProblem(_error),
       _button('Continue', _nameDone),
       const SizedBox(height: 10),
       Center(child: TextButton(onPressed: _busy ? null : () => _switch(_Mode.signIn), child: const Text('Already have an account? Sign in'))),

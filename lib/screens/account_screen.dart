@@ -10,6 +10,7 @@ import '../store/subscriptions.dart';
 import '../theme.dart';
 import 'customer_login_screen.dart';
 import 'delivery_spot_photo_screen.dart';
+import 'addresses_screen.dart';
 import 'edit_profile_screen.dart';
 import 'invoice_screen.dart';
 import 'my_calendar_screen.dart';
@@ -146,7 +147,7 @@ class AccountScreen extends ConsumerWidget {
           _Row(
             icon: Icons.savings_outlined,
             title: 'Gaia wallet',
-            subtitle: 'Balance, and money in and out',
+            subtitle: 'Balance, add money, history',
             onTap: () => _go(context, const WalletScreen()),
           ),
           // only while the office has Refer & Earn switched on
@@ -167,7 +168,7 @@ class AccountScreen extends ConsumerWidget {
             onTap: () => _go(context, ComplaintsScreen(backend: ref.read(complaintsProvider), title: 'Complaints & refunds')),
           ),
           gap(),
-          _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Skip days, vacation', onTap: () => _go(context, const MyCalendarScreen())),
+          _Row(icon: Icons.calendar_month_outlined, title: 'Calendar & subscriptions', subtitle: 'Deliveries left, skip days, vacation', onTap: () => _go(context, const MyCalendarScreen())),
           // autopay is part of a subscription: set up while subscribing, and seen in Calendar & subscriptions
           if (acc.signedIn) ...[
             gap(),
@@ -180,9 +181,9 @@ class AccountScreen extends ConsumerWidget {
             gap(),
             _Row(
               icon: Icons.location_on_outlined,
-              title: 'Delivery address',
+              title: 'Saved addresses',
               subtitle: c.address.isEmpty ? 'Add the address we deliver to' : c.address,
-              onTap: () => _go(context, const EditProfileScreen()),
+              onTap: () => _go(context, const AddressesScreen()),
             ),
             gap(),
             _Row(

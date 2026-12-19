@@ -113,52 +113,32 @@ class AccountStore extends Notifier<Account> {
   Future<void> _finishSignIn(({String token, Customer customer}) r) async {
     await _vault.write(TokenVault.customer, r.token);
     final c = r.customer, was = state.customer;
-    final customer = Customer(
-      name: c.name,
-      phone: c.phone,
-      address: c.address.isNotEmpty ? c.address : was.address,
-      pincode: c.pincode.isNotEmpty ? c.pincode : was.pincode,
-      lat: c.lat ?? was.lat,
-      lng: c.lng ?? was.lng,
-    );
+    // an account without an address yet keeps the one typed on this phone
+    final customer = c.address.isEmpty && was.address.isNotEmpty ? c.atAddressOf(was) : c;
     await _remember(customer);
     state = state.copyWith(customer: customer, signedIn: true);
     await refresh();
   }
 
-  /// Changes the name on the account. Throws [ApiException] when the server says no.
-  Future<void> rename(String name) async {
+  /// Saves the profile: name, date of birth and anniversary. Throws [ApiException] when the server says no.
+  Future<void> updateProfile({required String firstName, required String lastName, DateTime? dob, DateTime? anniversary}) async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in again.');
-    final c = await _api.customerUpdate(t, {'name': name});
-    final customer = Customer(name: c.name, phone: state.customer.phone, address: state.customer.address, pincode: state.customer.pincode, lat: state.customer.lat, lng: state.customer.lng);
-    await _remember(customer);
-    state = state.copyWith(customer: customer);
+    final c = await _api.customerUpdate(t, {
+      'firstName': firstName,
+      'lastName': lastName,
+      'dob': dob == null ? null : ymd(dob),
+      'anniversary': anniversary == null ? null : ymd(anniversary),
+    });
+    await _remember(c);
+    state = state.copyWith(customer: c);
   }
 
-  /// Saves everything on the profile screen: name and delivery address, on the account and on this phone.
-  /// Throws [ApiException] when the server says no.
-  Future<void> updateProfile({required String name, required String address, String pincode = '', double? lat, double? lng}) async {
-    final t = _token;
-    if (t == null) throw ApiException('Please sign in again.');
-    final c = await _api.customerUpdate(t, {'name': name, 'address': address, 'pincode': pincode, 'lat': lat, 'lng': lng});
-    final customer = Customer(name: c.name.isEmpty ? name : c.name, phone: state.customer.phone, address: address, pincode: pincode, lat: lat, lng: lng);
-    await _remember(customer);
-    state = state.copyWith(customer: customer);
-  }
-
-  /// Saves the delivery address on this phone (it pre-fills checkout) and on the account.
-  /// The account copy also updates with the next order, so a failed save there is not fatal.
-  Future<void> setAddress({required String address, String pincode = '', double? lat, double? lng}) async {
-    final was = state.customer;
-    final customer = Customer(name: was.name, phone: was.phone, address: address, pincode: pincode, lat: lat, lng: lng);
-    await _remember(customer);
-    state = state.copyWith(customer: customer);
-    final t = _token;
-    if (t == null) return;
-    try {
-      await _api.customerUpdate(t, {'address': address, 'pincode': pincode, 'lat': lat, 'lng': lng});
-    } catch (_) {}
+  /// The main address changed in the address book: what this phone shows follows.
+  Future<void> mainAddress(SavedAddress a) async {
+    final c = state.customer.at(a);
+    await _remember(c);
+    state = state.copyWith(customer: c);
   }
 
   /// Signs out on this phone only; the customer's other phones stay signed in.
@@ -181,13 +161,13 @@ class AccountStore extends Notifier<Account> {
   Future<void> _forgetOrders() => ref.read(prefsProvider).remove(_keysKey);
 
   /// Places the order on the signed-in account. On success it is remembered, along with the
-  /// delivery details for next time. Throws [ApiException] asking to sign in when there is no account.
-  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false, bool payWallet = false, String? code}) async {
+  /// delivery details for next time. [to]: one of the saved addresses, for this order only. Throws [ApiException] asking to sign in when there is no account.
+  Future<Order> place({required Customer who, String? notes, required List<CartLine> lines, bool payOnline = false, bool payWallet = false, String? code, SavedAddress? to}) async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in or create an account to place your order.');
     final Order o;
     try {
-      o = await _api.placeOrder(token: t, customer: who, notes: notes, lines: lines, payOnline: payOnline, payWallet: payWallet, code: code);
+      o = await _api.placeOrder(token: t, customer: to == null ? who : who.at(to), addressId: to?.id, notes: notes, lines: lines, payOnline: payOnline, payWallet: payWallet, code: code);
     } on ApiException catch (e) {
       if (e.message.contains('sign in')) await _sessionEnded();
       rethrow;

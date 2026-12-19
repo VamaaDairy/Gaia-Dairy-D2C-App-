@@ -268,15 +268,35 @@ class Order {
 
 /// What the customer types at checkout; also remembered for next time.
 class Customer {
-  const Customer({this.name = '', this.phone = '', this.address = '', this.pincode = '', this.lat, this.lng});
+  const Customer({this.name = '', this.phone = '', this.address = '', this.pincode = '', this.lat, this.lng, this.firstName = '', this.lastName = '', this.dob, this.anniversary});
   final double? lat;
   final double? lng;
   final String name;
   final String phone;
   final String address;
   final String pincode;
+  final String firstName;
+  final String lastName;
+  final DateTime? dob;
+  final DateTime? anniversary;
 
-  Map<String, dynamic> toJson() => {'name': name, 'phone': phone, 'address': address, 'pincode': pincode, 'lat': lat, 'lng': lng};
+  Customer _with({required String address, required String pincode, double? lat, double? lng}) => Customer(
+      name: name, phone: phone, address: address, pincode: pincode, lat: lat, lng: lng,
+      firstName: firstName, lastName: lastName, dob: dob, anniversary: anniversary);
+
+  /// The same person, delivered to [a].
+  Customer at(SavedAddress a) => _with(address: a.address, pincode: a.pincode, lat: a.lat, lng: a.lng);
+
+  /// The same person at [o]'s address.
+  Customer atAddressOf(Customer o) => _with(address: o.address, pincode: o.pincode, lat: o.lat, lng: o.lng);
+
+  Map<String, dynamic> toJson() => {
+        'name': name, 'phone': phone, 'address': address, 'pincode': pincode, 'lat': lat, 'lng': lng,
+        'firstName': firstName, 'lastName': lastName,
+        'dob': dob == null ? null : ymd(dob!), 'anniversary': anniversary == null ? null : ymd(anniversary!),
+      };
+
+  static DateTime? _day(Object? v) => v is String ? DateTime.tryParse(v.length > 10 ? v.substring(0, 10) : v) : null;
 
   factory Customer.fromJson(Map<String, dynamic> j) => Customer(
         name: (j['name'] as String?) ?? '',
@@ -285,6 +305,43 @@ class Customer {
         pincode: (j['pincode'] as String?) ?? '',
         lat: (j['lat'] as num?)?.toDouble(),
         lng: (j['lng'] as num?)?.toDouble(),
+        firstName: (j['firstName'] as String?) ?? '',
+        lastName: (j['lastName'] as String?) ?? '',
+        dob: _day(j['dob']),
+        anniversary: _day(j['anniversary']),
+      );
+}
+
+/// One of the customer's saved delivery addresses; the main one is used unless another is chosen.
+class SavedAddress {
+  const SavedAddress({required this.id, this.label = 'Home', this.houseNo = '', this.street = '', this.landmark = '', required this.address, this.pincode = '', this.lat, this.lng, this.isMain = false});
+  final int id;
+  final String label;
+  final String houseNo;
+  final String street;
+  final String landmark;
+
+  /// the whole address as it is printed on an order
+  final String address;
+  final String pincode;
+  final double? lat;
+  final double? lng;
+  final bool isMain;
+
+  /// Has the house, street, pincode and pin the delivery needs (an address from before may miss some).
+  bool get complete => houseNo.isNotEmpty && street.isNotEmpty && pincode.isNotEmpty && lat != null && lng != null;
+
+  factory SavedAddress.fromJson(Map<String, dynamic> j) => SavedAddress(
+        id: (j['id'] as num).toInt(),
+        label: (j['label'] as String?) ?? 'Home',
+        houseNo: (j['houseNo'] as String?) ?? '',
+        street: (j['street'] as String?) ?? '',
+        landmark: (j['landmark'] as String?) ?? '',
+        address: (j['address'] as String?) ?? '',
+        pincode: (j['pincode'] as String?) ?? '',
+        lat: (j['lat'] as num?)?.toDouble(),
+        lng: (j['lng'] as num?)?.toDouble(),
+        isMain: j['isDefault'] == true,
       );
 }
 
@@ -602,7 +659,7 @@ class SubDay {
 }
 
 class SubCalendar {
-  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days, this.pack});
+  const SubCalendar({required this.firstEditable, required this.cutoffHour, required this.subscriptions, required this.days, this.pack, this.vacationDays = const [], this.deliverTo, this.deliverNotes = ''});
   final DateTime firstEditable;
 
   /// Paying by autopay, 30 deliveries at a time: what is left of the paid ones (null when paying cash).
@@ -610,6 +667,26 @@ class SubCalendar {
   final int cutoffHour;
   final List<Subscription> subscriptions;
   final List<SubDay> days;
+
+  /// coming days the customer is away
+  final List<DateTime> vacationDays;
+
+  /// where the subscription deliveries go (null without one), and what the delivery partner is asked to do
+  final String? deliverTo;
+  final String deliverNotes;
+
+  /// The vacations ahead, as first and last day.
+  List<({DateTime from, DateTime to})> get vacations {
+    final out = <({DateTime from, DateTime to})>[];
+    for (final d in [...vacationDays]..sort()) {
+      if (out.isNotEmpty && d == DateTime(out.last.to.year, out.last.to.month, out.last.to.day + 1)) {
+        out[out.length - 1] = (from: out.last.from, to: d);
+      } else {
+        out.add((from: d, to: d));
+      }
+    }
+    return out;
+  }
 
   SubDay? on(DateTime d) {
     for (final x in days) {
@@ -624,6 +701,9 @@ class SubCalendar {
         subscriptions: [for (final e in (j['subscriptions'] as List?) ?? const []) Subscription.fromJson(e as Map<String, dynamic>)],
         days: [for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)],
         pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
+        vacationDays: [for (final d in (j['vacationDays'] as List?) ?? const []) parseYmd(d as String)],
+        deliverTo: (j['deliverTo'] as Map?)?['address'] as String?,
+        deliverNotes: ((j['deliverTo'] as Map?)?['notes'] as String?) ?? '',
       );
 }
 
@@ -673,13 +753,16 @@ class PackPeriod {
 /// Subscriptions on autopay are paid a period at a time ("a pack"): every delivery the plan makes in it. Skipped days use none, so a pack lasts until
 /// its deliveries are done; the next one is debited a few days before they run out.
 class SubPack {
-  const SubPack({required this.daysLeft, this.paidTill, this.open, this.unpaid = false, this.period});
+  const SubPack({required this.daysLeft, this.balance, this.paidTill, this.open, this.unpaid = false, this.period});
 
   /// how long each payment covers
   final PackPeriod? period;
 
   /// paid deliveries still to come
   final int daysLeft;
+
+  /// the money left of what was paid
+  final double? balance;
 
   /// the day of the last paid delivery, as the plan stands
   final DateTime? paidTill;
@@ -692,6 +775,7 @@ class SubPack {
 
   factory SubPack.fromJson(Map<String, dynamic> j) => SubPack(
         daysLeft: (j['daysLeft'] as num?)?.toInt() ?? 0,
+        balance: (j['balance'] as num?)?.toDouble(),
         paidTill: j['paidTill'] is String ? parseYmd(j['paidTill'] as String) : null,
         open: j['open'] is Map<String, dynamic> ? PackPayment.fromJson(j['open'] as Map<String, dynamic>) : null,
         unpaid: j['unpaid'] == true,

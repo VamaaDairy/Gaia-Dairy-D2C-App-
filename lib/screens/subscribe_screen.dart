@@ -14,8 +14,8 @@ import '../subscription_widgets.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'address_picker_screen.dart';
 import 'customer_login_screen.dart';
+import 'delivery_details_sheet.dart';
 import 'my_calendar_screen.dart';
 import 'wallet_screen.dart';
 
@@ -184,20 +184,49 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
       return;
     }
     if (!await CustomerLoginScreen.ensure(context, reason: 'Sign in or create an account to start your subscription.')) return;
-    var to = ref.read(accountProvider).customer;
-    if (to.address.trim().length < 5) {
-      if (!mounted) return;
-      final picked = await Navigator.of(context).push<PickedLocation>(MaterialPageRoute(builder: (_) => const AddressPickerScreen()));
-      if (picked == null) return;
-      to = Customer(name: to.name, phone: to.phone, address: picked.address, pincode: picked.pincode ?? '', lat: picked.lat, lng: picked.lng);
-    }
+    if (!mounted) return;
     // by UPI Autopay: saving it opens the UPI app, where autopay is approved and the first period paid in one step
     // (already on: the next payment is simply taken by itself). From the wallet: each delivery is paid when it is made.
     final byWallet = _byWallet ?? ref.read(walletProvider).subPay?.byWallet ?? false;
+    final store = ref.read(subscriptionsProvider.notifier);
+    final hadNotes = (ref.read(subscriptionsProvider).calendar?.deliverNotes ?? '').isNotEmpty;
+    final who = ref.read(accountProvider).customer;
+    var needsMoney = false;
+    late ({int id, String? payUrl, double? amount}) r;
+    // where it goes and any instructions come right before paying
+    final saved = await showDeliveryDetails(
+      context,
+      button: byWallet || ref.read(autopayProvider).info?.active == true ? 'Confirm subscription' : 'Continue to payment',
+      onDone: (to, notes) async {
+        try {
+          r = await store.subscribe(
+              product: widget.product, qty: _qty, plan: _plan, to: who.at(to), addressId: to.id, notes: notes,
+              skipDays: _removed.toList(), period: byWallet ? null : _period, payBy: byWallet ? 'wallet' : 'autopay');
+        } on ApiException catch (e) {
+          needsMoney = byWallet && e.message.contains('wallet');
+          rethrow;
+        }
+        // the older subscriptions' instructions were cleared
+        if (notes.isEmpty && hadNotes) {
+          try {
+            await store.setDelivery(notes: '');
+          } catch (_) {} // the subscription itself is saved
+        }
+      },
+    );
+    if (!saved) {
+      // not enough in the wallet for the first delivery: a way straight to adding money
+      if (needsMoney && mounted) {
+        messenger.showSnackBar(SnackBar(
+          content: const Text('Add money to your Gaia wallet to start this subscription.'),
+          action: SnackBarAction(label: 'ADD MONEY', onPressed: () => nav.push(MaterialPageRoute<void>(builder: (_) => const WalletScreen()))),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() => _busy = true);
     try {
-      final r = await ref.read(subscriptionsProvider.notifier).subscribe(
-          product: widget.product, qty: _qty, plan: _plan, to: to, skipDays: _removed.toList(), period: byWallet ? null : _period, payBy: byWallet ? 'wallet' : 'autopay');
       if (byWallet) {
         messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Each delivery is paid from your Gaia wallet.')));
         unawaited(ref.read(walletProvider.notifier).refresh());
@@ -209,18 +238,10 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
         messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Its payment is taken by autopay.')));
       }
       unawaited(ref.read(autopayProvider.notifier).refresh());
-      nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
-    } on ApiException catch (e) {
-      // not enough in the wallet for the first delivery: straight to adding money
-      final recharge = byWallet && e.message.contains('wallet');
-      messenger.showSnackBar(SnackBar(
-        content: Text(e.message),
-        action: recharge ? SnackBarAction(label: 'ADD MONEY', onPressed: () => nav.push(MaterialPageRoute<void>(builder: (_) => const WalletScreen()))) : null,
-      ));
     } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Something went wrong. Please try again.')));
+      messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Open Calendar to pay for it.')));
     }
-    if (mounted) setState(() => _busy = false);
+    nav.pushReplacement(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen()));
   }
 
   @override

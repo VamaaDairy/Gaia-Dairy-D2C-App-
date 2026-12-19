@@ -85,6 +85,7 @@ class Api {
     bool payOnline = false,
     bool payWallet = false,
     String? code,
+    int? addressId,
   }) async {
     final body = jsonEncode({
       // online: the order waits for its payment (startPayment) before it reaches the team;
@@ -96,6 +97,8 @@ class Api {
       'pincode': customer.pincode.isEmpty ? null : customer.pincode,
       'lat': customer.lat,
       'lng': customer.lng,
+      // one of the saved addresses: the server reads it from the account
+      if (addressId != null) 'addressId': addressId,
       'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
       // only what was chosen: the server looks the prices up itself
       'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty}],
@@ -179,6 +182,27 @@ class Api {
     return Customer.fromJson(j['customer'] as Map<String, dynamic>);
   }
 
+  List<SavedAddress> _book(Map<String, dynamic> j) => [for (final a in (j['addresses'] as List?) ?? const []) SavedAddress.fromJson(a as Map<String, dynamic>)];
+
+  /// The customer's saved addresses, the main one first.
+  Future<List<SavedAddress>> addresses(String token) async => _book(await _send(() => _http.get(_u('/customer/addresses'), headers: _bearer(token))));
+
+  /// Saves a new address, or changes [id]. Returns it and the whole list.
+  Future<({SavedAddress saved, List<SavedAddress> all})> saveAddress(String token, Map<String, dynamic> body, {int? id}) async {
+    final j = await _send(() => id == null
+        ? _http.post(_u('/customer/addresses'), headers: _bearer(token), body: jsonEncode(body))
+        : _http.put(_u('/customer/addresses/$id'), headers: _bearer(token), body: jsonEncode(body)));
+    return (saved: SavedAddress.fromJson(j['address'] as Map<String, dynamic>), all: _book(j));
+  }
+
+  Future<List<SavedAddress>> removeAddress(String token, int id) async => _book(await _send(() => _http.delete(_u('/customer/addresses/$id'), headers: _bearer(token))));
+
+  /// Where every subscription delivery goes, and the instructions for the delivery partner.
+  Future<void> setSubscriptionDelivery(String token, {int? addressId, String? notes}) async {
+    await _send(() => _http.put(_u('/subscriptions/delivery'),
+        headers: _bearer(token), body: jsonEncode({if (addressId != null) 'addressId': addressId, if (notes != null) 'notes': notes.trim()})));
+  }
+
   Future<List<Order>> customerOrders(String token) async {
     final j = await _send(() => _http.get(_u('/customer/orders'), headers: {'authorization': 'Bearer $token'}));
     return ((j['orders'] as List?) ?? []).map((e) => Order.fromJson(e as Map<String, dynamic>)).toList();
@@ -229,7 +253,7 @@ class Api {
   /// [period]: how long each payment covers (null keeps the customer's last choice). Returns the subscription and,
   /// when autopay is not on yet, the page (UPI app) where the first payment is made.
   /// [payBy]: "wallet" pays each delivery from the Gaia wallet, "autopay" by UPI Autopay packs (null: as now).
-  Future<({int id, String? payUrl, double? amount})> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period, String? payBy}) async {
+  Future<({int id, String? payUrl, double? amount})> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period, String? payBy, int? addressId, String? notes}) async {
     final j = await _send(() => _http.post(_u('/subscriptions'),
         headers: _bearer(token),
         body: jsonEncode({
@@ -246,6 +270,8 @@ class Api {
           'pincode': to.pincode.isEmpty ? null : to.pincode,
           'lat': to.lat,
           'lng': to.lng,
+          if (addressId != null) 'addressId': addressId,
+          if (notes != null) 'notes': notes.trim(),
           'skipDays': [for (final d in skipDays) ymd(d)],
           if (period != null) 'period': period.toJson(),
           if (payBy != null) 'payBy': payBy,

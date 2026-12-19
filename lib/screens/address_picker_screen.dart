@@ -21,7 +21,7 @@ class AddressPickerScreen extends ConsumerStatefulWidget {
 }
 
 class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
-  static const _start = LatLng(12.9716, 77.5946); // until we know better
+  static const _start = LatLng(21.2514, 81.6296); // Raipur, until we know better
 
   final _search = TextEditingController();
   MapLibreMapController? _map;

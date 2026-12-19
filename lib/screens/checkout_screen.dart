@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../models.dart';
 import '../store/account.dart';
+import '../store/addresses.dart';
 import '../store/cart.dart';
 import '../store/catalog.dart';
 import '../store/core.dart';
@@ -13,6 +16,7 @@ import '../store/wallet.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'addresses_screen.dart';
 import 'customer_login_screen.dart';
 import 'edit_profile_screen.dart';
 import 'order_screen.dart';
@@ -35,6 +39,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   /// Pay from the Gaia wallet (only when it holds enough for the whole order).
   bool _wallet = false;
   bool _detailsMissing = false;
+
+  /// A saved address chosen for this order only; null: the main one.
+  int? _toId;
   String? _error;
 
   /// Why this address cannot get deliveries (outside Raipur + a few km); null when it can or is not known yet.
@@ -44,14 +51,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   void initState() {
     super.initState();
     ref.read(mapProvider.notifier).load();
-    _checkArea();
-    // the wallet balance decides whether "Pay from Gaia wallet" can be chosen
-    WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(walletProvider.notifier).refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // the wallet balance decides whether "Pay from Gaia wallet" can be chosen
+      unawaited(ref.read(walletProvider.notifier).refresh());
+      await ref.read(addressesProvider.notifier).load();
+      if (mounted) await _checkArea();
+    });
+  }
+
+  /// The saved address this order goes to; null when the book could not be read (the account's address is used then).
+  SavedAddress? _to() {
+    final book = ref.read(addressesProvider);
+    return book.byId(_toId) ?? book.main;
+  }
+
+  Customer _who() {
+    final c = ref.read(accountProvider).customer, a = _to();
+    return a == null ? c : c.at(a);
   }
 
   /// Orders are taken only in Raipur and a few km around it: says so up front instead of after "Place order".
   Future<void> _checkArea() async {
-    final who = ref.read(accountProvider).customer;
+    final who = _who();
     if (who.lat == null && who.pincode.isEmpty) return;
     try {
       final why = await ref.read(apiProvider).deliveryArea(who);
@@ -65,10 +86,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     super.dispose();
   }
 
-  /// Name, number and delivery address live on the profile; checkout only shows them and opens it to change.
+  /// Another saved address, or a new one, for this order. A missing name is asked for on the profile.
   Future<void> _editDetails() async {
-    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
-    if (mounted) setState(() => _detailsMissing = !_detailsOk(ref.read(accountProvider).customer));
+    if (_who().name.trim().length < 2) {
+      await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+    } else {
+      final now = _to();
+      final SavedAddress? a;
+      if (now == null) {
+        a = await openAddressForm(context);
+      } else if (!_detailsOk(_who())) {
+        a = await openAddressForm(context, now); // its pin or details are missing
+      } else {
+        a = await chooseAddress(context, selected: now.id);
+      }
+      if (a != null) _toId = a.id;
+    }
+    if (!mounted) return;
+    setState(() {
+      _detailsMissing = !_detailsOk(_who());
+      _outside = null;
+      _error = null;
+    });
     await _checkArea();
   }
 
@@ -80,7 +119,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Future<void> _place() async {
     setState(() => _error = null);
     final who = ref.read(accountProvider).customer;
-    if (!_detailsOk(who)) {
+    if (!_detailsOk(_who())) {
       setState(() => _detailsMissing = true);
       await _editDetails();
       return;
@@ -95,7 +134,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final wallet = _wallet;
       final online = !wallet && _online && (ref.read(catalogProvider).catalog?.payOnline ?? false);
       final code = ref.read(couponProvider);
-      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, payWallet: wallet, code: code);
+      var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, payWallet: wallet, code: code, to: _to());
       if (wallet) ref.read(walletProvider.notifier).refresh();
       cart.clear();
       ref.read(couponProvider.notifier).remove();
@@ -149,7 +188,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
     final wallet = _wallet && walletOk;
     final online = payOnline && _online && !wallet;
-    final who = ref.watch(accountProvider.select((a) => a.customer));
+    ref.watch(accountProvider.select((a) => a.customer));
+    ref.watch(addressesProvider);
+    final who = _who();
 
     return Scaffold(
       backgroundColor: Brand.surface,
@@ -181,12 +222,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ),
           const _Step('1', 'Delivering to'),
           _deliveryCard(who),
-          const SizedBox(height: 10),
+          if (_detailsOk(who))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _placing ? null : _editDetails,
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 2), minimumSize: const Size(0, 40)),
+                child: const Text('Deliver to a different address', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            )
+          else
+            const SizedBox(height: 10),
           TextField(
             controller: _notes,
+            maxLength: 200,
+            textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
             decoration: const InputDecoration(
-              labelText: 'Delivery note (optional)',
+              counterText: '',
+              labelText: 'Delivery instructions (optional)',
               hintText: 'e.g. ring the bell, call before delivery',
               prefixIcon: Icon(Icons.sticky_note_2_outlined, size: 20),
               filled: true,
@@ -278,7 +332,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
-  /// Who the order is for and where it goes, read from the profile; "Change" opens the profile screen.
+  /// Who the order is for and where it goes: the main address, or the one chosen for this order.
   Widget _deliveryCard(Customer who) {
     final complete = _detailsOk(who);
     final warn = _detailsMissing && !complete;
