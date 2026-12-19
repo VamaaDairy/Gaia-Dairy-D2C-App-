@@ -85,6 +85,7 @@ class Api {
     bool payOnline = false,
     bool payWallet = false,
     String? code,
+    int? addressId,
   }) async {
     final body = jsonEncode({
       // online: the order waits for its payment (startPayment) before it reaches the team;
@@ -96,6 +97,8 @@ class Api {
       'pincode': customer.pincode.isEmpty ? null : customer.pincode,
       'lat': customer.lat,
       'lng': customer.lng,
+      // one of the saved addresses: the server reads it from the account
+      if (addressId != null) 'addressId': addressId,
       'notes': (notes == null || notes.trim().isEmpty) ? null : notes.trim(),
       // only what was chosen: the server looks the prices up itself
       'lines': [for (final l in lines) {'sku': l.sku, 'qty': l.qty}],
@@ -135,9 +138,10 @@ class Api {
   /// [signUp] creates the account (needs [name]; refused if the number already has one),
   /// otherwise signs in to an existing one. Returns the session token and the saved account.
   /// Creating an account also needs [otp], the SMS code sent to the number by [sendOtp].
-  Future<({String token, Customer customer})> customerLogin(String phone, String pin, {String name = '', bool signUp = false, String otp = ''}) async {
+  /// [details]: the sign-up form - { firstName, lastName, dob?, anniversary?, address: { houseNo, street, landmark?, pincode, lat, lng } }.
+  Future<({String token, Customer customer})> customerLogin(String phone, String pin, {String name = '', bool signUp = false, String otp = '', Map<String, dynamic>? details}) async {
     final j = await _send(() => _http.post(_u('/customer/login'),
-        headers: _json, body: jsonEncode({'phone': phone, 'pin': pin, 'name': name, 'mode': signUp ? 'signup' : 'signin', if (otp.isNotEmpty) 'otp': otp})));
+        headers: _json, body: jsonEncode({'phone': phone, 'pin': pin, 'name': name, 'mode': signUp ? 'signup' : 'signin', if (otp.isNotEmpty) 'otp': otp, if (details != null) 'details': details})));
     return (token: j['token'] as String, customer: Customer.fromJson(j['customer'] as Map<String, dynamic>));
   }
 
@@ -176,6 +180,27 @@ class Api {
   Future<Customer> customerUpdate(String token, Map<String, dynamic> changes) async {
     final j = await _send(() => _http.patch(_u('/customer/me'), headers: _bearer(token), body: jsonEncode(changes)));
     return Customer.fromJson(j['customer'] as Map<String, dynamic>);
+  }
+
+  List<SavedAddress> _book(Map<String, dynamic> j) => [for (final a in (j['addresses'] as List?) ?? const []) SavedAddress.fromJson(a as Map<String, dynamic>)];
+
+  /// The customer's saved addresses, the main one first.
+  Future<List<SavedAddress>> addresses(String token) async => _book(await _send(() => _http.get(_u('/customer/addresses'), headers: _bearer(token))));
+
+  /// Saves a new address, or changes [id]. Returns it and the whole list.
+  Future<({SavedAddress saved, List<SavedAddress> all})> saveAddress(String token, Map<String, dynamic> body, {int? id}) async {
+    final j = await _send(() => id == null
+        ? _http.post(_u('/customer/addresses'), headers: _bearer(token), body: jsonEncode(body))
+        : _http.put(_u('/customer/addresses/$id'), headers: _bearer(token), body: jsonEncode(body)));
+    return (saved: SavedAddress.fromJson(j['address'] as Map<String, dynamic>), all: _book(j));
+  }
+
+  Future<List<SavedAddress>> removeAddress(String token, int id) async => _book(await _send(() => _http.delete(_u('/customer/addresses/$id'), headers: _bearer(token))));
+
+  /// Where every subscription delivery goes, and the instructions for the delivery partner.
+  Future<void> setSubscriptionDelivery(String token, {int? addressId, String? notes}) async {
+    await _send(() => _http.put(_u('/subscriptions/delivery'),
+        headers: _bearer(token), body: jsonEncode({if (addressId != null) 'addressId': addressId, if (notes != null) 'notes': notes.trim()})));
   }
 
   Future<List<Order>> customerOrders(String token) async {
@@ -227,7 +252,8 @@ class Api {
 
   /// [period]: how long each payment covers (null keeps the customer's last choice). Returns the subscription and,
   /// when autopay is not on yet, the page (UPI app) where the first payment is made.
-  Future<({int id, String? payUrl, double? amount})> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period}) async {
+  /// [payBy]: "wallet" pays each delivery from the Gaia wallet, "autopay" by UPI Autopay packs (null: as now).
+  Future<({int id, String? payUrl, double? amount})> createSubscription(String token, {required String sku, required int qty, required SubPlan plan, required Customer to, List<DateTime> skipDays = const [], PackPeriod? period, String? payBy, int? addressId, String? notes}) async {
     final j = await _send(() => _http.post(_u('/subscriptions'),
         headers: _bearer(token),
         body: jsonEncode({
@@ -244,8 +270,11 @@ class Api {
           'pincode': to.pincode.isEmpty ? null : to.pincode,
           'lat': to.lat,
           'lng': to.lng,
+          if (addressId != null) 'addressId': addressId,
+          if (notes != null) 'notes': notes.trim(),
           'skipDays': [for (final d in skipDays) ymd(d)],
           if (period != null) 'period': period.toJson(),
+          if (payBy != null) 'payBy': payBy,
         })));
     final pack = j['pack'];
     return (id: (j['id'] as num).toInt(), payUrl: j['url'] as String?, amount: pack is Map ? (pack['amount'] as num?)?.toDouble() : null);
@@ -357,7 +386,33 @@ class Api {
   }
 
   /// The Gaia wallet: { balance, entries: [{ amount, balanceAfter, kind, label, orderNo, complaintNo, note, at }] }.
-  Future<Map<String, dynamic>> wallet(String token) => _send(() => _http.get(_u('/wallet'), headers: _bearer(token)));
+  /// [check]: first settle money added lately that was never confirmed (the app was closed while paying).
+  Future<Map<String, dynamic>> wallet(String token, {bool check = false}) => _send(() => _http.get(_u(check ? '/wallet?check=1' : '/wallet'), headers: _bearer(token)));
+
+  /// Add [amount] rupees to the wallet: the key to open the Easebuzz checkout (UPI) with.
+  Future<({String txnid, String accessKey, String mode})> startTopup(String token, int amount) async {
+    final j = await _send(() => _http.post(_u('/wallet/topup'), headers: _bearer(token), body: jsonEncode({'amount': amount})));
+    return (txnid: j['txnid'] as String, accessKey: j['accessKey'] as String, mode: (j['mode'] as String?) ?? 'production');
+  }
+
+  /// Whether the money came in (the server asks Easebuzz; the phone is never trusted), and the wallet now.
+  Future<({bool added, Map<String, dynamic> wallet})> checkTopup(String token, String txnid) async {
+    final j = await _send(() => _http.post(_u('/wallet/topup/$txnid'), headers: _bearer(token)));
+    return (added: j['added'] == true, wallet: (j['wallet'] as Map).cast<String, dynamic>());
+  }
+
+  // ---- refer & earn ----
+
+  Future<Referral> referral(String token) async => Referral.fromJson(await _send(() => _http.get(_u('/referral'), headers: _bearer(token))));
+
+  /// The first name of the friend whose code this is. Throws [ApiException] when it is not a valid one.
+  Future<String> referrer(String code) async =>
+      '${(await _send(() => _http.get(_u('/referral').replace(queryParameters: {'code': code}))))['name']}';
+
+  /// How the subscriptions are paid: "wallet" or "autopay". Returns the pay view, and [url] when the UPI app must
+  /// be opened to set up autopay.
+  Future<Map<String, dynamic>> setPayBy(String token, String payBy) =>
+      _send(() => _http.post(_u('/subscriptions/pay-by'), headers: _bearer(token), body: jsonEncode({'payBy': payBy})));
 
   /// The customer's complaints and the problem types they can pick.
   Future<Map<String, dynamic>> complaints(String token) => _send(() => _http.get(_u('/complaints'), headers: _bearer(token)));

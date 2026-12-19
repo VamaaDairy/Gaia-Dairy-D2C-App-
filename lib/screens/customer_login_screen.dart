@@ -1,10 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
+import '../models.dart';
+import '../store/catalog.dart';
+import '../store/core.dart';
+import 'addresses_screen.dart';
+import '../form_parts.dart';
 import '../pin_pad.dart';
 import '../store/account.dart';
 import '../store/biometric.dart';
@@ -13,7 +20,7 @@ import '../theme.dart';
 enum _Mode { signIn, signUp, reset }
 
 /// One thing per screen, each with our own on-screen number pad (no system keyboard, except for the name).
-/// signIn: mobile -> PIN. signUp: name -> mobile -> SMS code -> choose PIN -> confirm PIN.
+/// signIn: mobile -> PIN. signUp: your details (name, dates, address, location) -> mobile -> SMS code -> choose PIN -> confirm PIN.
 /// reset: mobile -> SMS code -> choose PIN -> confirm PIN.
 enum _Step { name, mobile, signInPin, otp, createPin, confirmPin }
 
@@ -43,7 +50,17 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   final _pin = TextEditingController();
   final _pin2 = TextEditingController();
   bool _pinMismatch = false;
-  final _name = TextEditingController();
+  final _name = TextEditingController(); // first name
+  final _last = TextEditingController();
+  final _house = TextEditingController();
+  final _street = TextEditingController();
+  final _landmark = TextEditingController();
+  final _pincode = TextEditingController();
+  final _code = TextEditingController(); // a friend's referral code (optional)
+  String? _codeFrom; // whose code it is, once checked
+  DateTime? _dob, _anniversary;
+  PickedLocation? _spot;
+  Uint8List? _photo;
   final _otp = TextEditingController();
   late _Mode _mode = widget.startWithSignUp ? _Mode.signUp : _Mode.signIn;
   late _Step _step = _first;
@@ -83,7 +100,7 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
-    for (final c in [_phone, _pin, _pin2, _name, _otp]) {
+    for (final c in [_phone, _pin, _pin2, _name, _last, _house, _street, _landmark, _pincode, _code, _otp]) {
       c.dispose();
     }
     super.dispose();
@@ -122,7 +139,18 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   }
 
   Future<void> _nameDone() async {
-    if (_name.text.trim().length < 2) return setState(() => _error = 'Please enter your name.');
+    final miss = _name.text.trim().length < 2
+        ? 'Please enter your first name.'
+        : _last.text.trim().isEmpty
+            ? 'Please enter your last name.'
+            : addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text, spot: _spot);
+    if (miss != null) return setState(() => _error = miss);
+    // a friend's code is checked now, so a typo is fixed before the SMS code is used up
+    final code = _code.text.trim().toUpperCase();
+    if (code.isNotEmpty && _codeFrom == null) {
+      final ok = await _run(() async => _codeFrom = await ref.read(apiProvider).referrer(code));
+      if (!ok || !mounted) return;
+    }
     FocusScope.of(context).unfocus();
     // the number was already typed on the sign-in screen before "Create account" was tapped: don't ask for it twice
     if (RegExp(r'^[6-9]\d{9}$').hasMatch(_digits)) return _mobileDone();
@@ -238,11 +266,15 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       return;
     }
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final store = ref.read(accountProvider.notifier);
     final ok = await _run(() => _mode == _Mode.reset
         ? store.resetPin(_digits, _otp.text, _pin.text)
-        : store.signIn(_digits, _pin.text, name: _name.text.trim(), signUp: true, otp: _otp.text));
-    if (ok) return _done(nav, offerBiometric: true);
+        : store.signIn(_digits, _pin.text, name: '${_name.text.trim()} ${_last.text.trim()}', signUp: true, otp: _otp.text, details: _details()));
+    if (ok) {
+      if (_mode == _Mode.signUp) unawaited(_sendPhoto(messenger));
+      return _done(nav, offerBiometric: true);
+    }
     // a wrong or expired code is the likely reason: back to the code step
     if (mounted && _error != null && _error!.contains('code')) {
       setState(() {
@@ -351,16 +383,6 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     );
   }
 
-  Widget _errorBox() => _error == null
-      ? const SizedBox.shrink()
-      : Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFFFDECEE), borderRadius: BorderRadius.circular(12)),
-          child: Text(_error!, style: const TextStyle(color: Color(0xFFB3202D), fontWeight: FontWeight.w600)),
-        );
-
   /// A short phone: smaller logo and title, so the number and the pad both fit without scrolling.
   bool get _compact => MediaQuery.sizeOf(context).height < 700;
 
@@ -437,9 +459,104 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     );
   }
 
-  // ---- sign up: your name ----
+  // ---- sign up: your details ----
+
+  Map<String, dynamic> _details() => {
+        'firstName': _name.text.trim(),
+        'lastName': _last.text.trim(),
+        'dob': _dob == null ? null : ymd(_dob!),
+        'anniversary': _anniversary == null ? null : ymd(_anniversary!),
+        'address': {
+          'houseNo': _house.text.trim(),
+          'street': _street.text.trim(),
+          'landmark': _landmark.text.trim(),
+          'pincode': _pincode.text.trim(),
+          'lat': _spot?.lat,
+          'lng': _spot?.lng,
+        },
+        if (_code.text.trim().isNotEmpty) 'referralCode': _code.text.trim().toUpperCase(),
+      };
+
+  void _setSpot(PickedLocation p) => setState(() {
+        _spot = p;
+        _error = null;
+        // the map knows the pincode: fill it in when it was left empty
+        if (_pincode.text.trim().isEmpty && p.pincode != null && isRaipurPincode(p.pincode!)) _pincode.text = p.pincode!;
+      });
+
+  /// Optional: a photo of the gate or door, sent once the account exists.
+  Future<void> _pickPhoto() async {
+    final from = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take a photo'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from photos'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (from == null) return;
+    try {
+      final f = await ImagePicker().pickImage(source: from, maxWidth: 1600, maxHeight: 1600, imageQuality: 75);
+      final bytes = await f?.readAsBytes();
+      if (bytes == null || !mounted) return;
+      setState(() {
+        _error = bytes.length > 3500000 ? 'That photo is too large. Try another one.' : null;
+        if (_error == null) _photo = bytes;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open the ${from == ImageSource.camera ? 'camera' : 'photos'}. Check the app\'s permissions.');
+    }
+  }
+
+  /// The account is made either way: a photo that does not go through can be added from Account later.
+  Future<void> _sendPhoto(ScaffoldMessengerState messenger) async {
+    final bytes = _photo, t = ref.read(accountProvider.notifier).token;
+    if (bytes == null || t == null) return;
+    _photo = null;
+    try {
+      await ref.read(apiProvider).addDeliverySpotPhoto(t, base64Encode(bytes));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Your gate photo was not saved. Add it from Account, Delivery spot photos.')));
+    }
+  }
+
+  Widget _photoRow() {
+    final p = _photo;
+    return Row(children: [
+      if (p != null) ...[
+        ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(p, width: 56, height: 56, fit: BoxFit.cover, cacheWidth: 168)),
+        const SizedBox(width: 12),
+      ],
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Photo of your gate or door (optional)', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(p == null ? 'Helps the delivery partner find you.' : 'Saved with your account.', style: const TextStyle(color: Brand.muted, fontSize: 13)),
+        ]),
+      ),
+      if (p != null) IconButton(tooltip: 'Remove photo', icon: const Icon(Icons.close_rounded, size: 20), onPressed: _busy ? null : () => setState(() => _photo = null)),
+      TextButton(onPressed: _busy ? null : _pickPhoto, child: Text(p == null ? 'Add' : 'Change')),
+    ]);
+  }
+
+  Widget _field(TextEditingController c, String label, IconData icon, {List<String> hints = const [], TextInputType? type, int? max}) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: c,
+          keyboardType: type,
+          maxLength: max,
+          textCapitalization: type == null ? TextCapitalization.words : TextCapitalization.none,
+          textInputAction: TextInputAction.next,
+          autofillHints: hints,
+          onChanged: (_) => _error == null ? null : setState(() => _error = null),
+          decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon), counterText: ''),
+        ),
+      );
 
   Widget _nameStep() {
+    final offer = ref.watch(catalogProvider).catalog?.referral;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _logo(),
       const SizedBox(height: 20),
@@ -447,17 +564,47 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       const SizedBox(height: 22),
       _modeTabs(),
       const SizedBox(height: 22),
-      _errorBox(),
-      TextField(
-        controller: _name,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _nameDone(),
-        autofillHints: const [AutofillHints.name],
-        decoration: const InputDecoration(labelText: 'Your name', prefixIcon: Icon(Icons.person_outline)),
-      ),
-      const SizedBox(height: 14),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: _field(_name, 'First name', Icons.person_outline, hints: const [AutofillHints.givenName])),
+        const SizedBox(width: 10),
+        Expanded(child: _field(_last, 'Last name', Icons.person_outline, hints: const [AutofillHints.familyName])),
+      ]),
+      OptionalDateField(label: 'Date of birth', icon: Icons.cake_outlined, value: _dob, enabled: !_busy, onChanged: (d) => setState(() => _dob = d)),
+      const SizedBox(height: 12),
+      OptionalDateField(
+          label: 'Marriage anniversary', icon: Icons.favorite_outline, value: _anniversary, yearsBack: 5, enabled: !_busy, onChanged: (d) => setState(() => _anniversary = d)),
+      const SizedBox(height: 24),
+      const Text('Delivery address', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      _field(_house, 'Flat / house no.', Icons.home_outlined, hints: const [AutofillHints.streetAddressLine1]),
+      _field(_street, 'Street, society or colony', Icons.signpost_outlined, hints: const [AutofillHints.streetAddressLine2]),
+      _field(_landmark, 'Landmark (optional)', Icons.place_outlined),
+      _field(_pincode, 'Pincode', Icons.pin_drop_outlined, hints: const [AutofillHints.postalCode], type: TextInputType.number, max: 6),
+      const SizedBox(height: 8),
+      SpotPicker(spot: _spot, enabled: !_busy, onPicked: _setSpot, onProblem: (m) => setState(() => _error = m)),
+      const SizedBox(height: 22),
+      _photoRow(),
+      if (offer != null) ...[
+        const SizedBox(height: 24),
+        TextField(
+          controller: _code,
+          textCapitalization: TextCapitalization.characters,
+          onChanged: (_) => setState(() {
+            _codeFrom = null;
+            _error = null;
+          }),
+          decoration: InputDecoration(
+            labelText: 'Referral code (optional)',
+            prefixIcon: const Icon(Icons.card_giftcard_outlined),
+            helperText: _codeFrom != null
+                ? 'Code from $_codeFrom. You get ${rupees(offer.friendAmount)} in your wallet after your first delivery.'
+                : 'Got a code from a friend? You both get money in your Gaia wallet.',
+            helperMaxLines: 2,
+          ),
+        ),
+      ],
+      const SizedBox(height: 20),
+      FormProblem(_error),
       _button('Continue', _nameDone),
       const SizedBox(height: 10),
       Center(child: TextButton(onPressed: _busy ? null : () => _switch(_Mode.signIn), child: const Text('Already have an account? Sign in'))),

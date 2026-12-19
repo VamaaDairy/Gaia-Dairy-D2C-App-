@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +12,11 @@ import '../subscription_widgets.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../store/autopay.dart';
+import '../store/wallet.dart';
 import 'autopay_screen.dart';
+import 'delivery_details_sheet.dart';
 import 'subscribe_screen.dart';
+import 'wallet_screen.dart';
 
 void _toast(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
@@ -378,6 +383,8 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(subscriptionsProvider.notifier).load();
+      // what the wallet still covers, when the subscriptions are paid from it
+      if (mounted && ref.read(accountProvider).signedIn) ref.read(walletProvider.notifier).refresh();
     });
   }
 
@@ -402,6 +409,22 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
       ),
     );
     if (ok == true && q != s.qty && mounted) await _try(context, () => ref.read(subscriptionsProvider.notifier).setQty(s.id, q));
+  }
+
+  Future<void> _changeDelivery(BuildContext context) async {
+    final store = ref.read(subscriptionsProvider.notifier);
+    final ok = await showDeliveryDetails(context, button: 'Save', onDone: (to, notes) => store.setDelivery(addressId: to.id, notes: notes));
+    if (ok && context.mounted) _toast(context, 'Saved. Your next deliveries go there.');
+  }
+
+  /// Deliveries start again on the first day that can still be changed.
+  Future<void> _endVacation(({DateTime from, DateTime to}) v) async {
+    final first = firstEditableLocal(ref.read(subscriptionsProvider).calendar?.cutoffHour ?? 21);
+    final from = v.from.isBefore(first) ? first : v.from;
+    final ok = await _try(context, () => ref.read(subscriptionsProvider.notifier).vacation(from, v.to, skip: false));
+    if (!mounted) return;
+    unawaited(ref.read(walletProvider.notifier).refresh()); // how far the balance goes has changed
+    if (ok) _toast(context, 'Deliveries are back from ${niceDate(from)}.');
   }
 
   Future<void> _cancel(Subscription s) async {
@@ -432,6 +455,9 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     if (ref.watch(accountProvider.select((a) => a.signedIn)) && autopay.info == null && !autopay.loading && autopay.error == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(autopayProvider.notifier).refresh());
     }
+    final wallet = ref.watch(walletProvider);
+    // set only while the subscriptions are paid from the wallet
+    final byWallet = wallet.subPay != null && wallet.subPay!.byWallet ? wallet.subPay : null;
     final today = dayOnly(DateTime.now());
     final earliest = SubscriptionStore.windowStart;
 
@@ -542,8 +568,10 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                     style: TextStyle(color: Brand.muted, height: 1.4)),
               ),
             // the subscription's payment (autopay): what is paid, what is next - tap for the details
-            if (subs.calendar?.pack case final pack?)
-              _PackLine(pack: pack, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
+            if (subs.hasAny && byWallet != null)
+              _PaySummary.wallet(byWallet, wallet.balance, () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WalletScreen())))
+            else if (subs.calendar?.pack case final pack?)
+              _PaySummary.pack(pack, () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
             // nothing paid yet (the UPI app was closed, or a subscription from before autopay): Pay opens the UPI app
             else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.available && subs.subscriptions.isNotEmpty))
               _PaymentLink(
@@ -552,6 +580,24 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
                     ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))
                     : () => _try(context, () => ref.read(autopayProvider.notifier).pay()),
               ),
+            if (subs.hasAny) ...[
+              if (subs.calendar?.deliverTo case final to?)
+                _DetailLine(
+                  title: 'Delivered to',
+                  text: [to, if (subs.calendar!.deliverNotes.isNotEmpty) 'Instructions: ${subs.calendar!.deliverNotes}'].join('\n'),
+                  action: 'Change',
+                  onTap: () => _changeDelivery(context),
+                ),
+              for (final v in subs.calendar?.vacations ?? const <({DateTime from, DateTime to})>[])
+                if (!v.to.isBefore(firstEditableLocal(subs.calendar!.cutoffHour)))
+                  _DetailLine(
+                    title: sameDay(v.from, v.to) ? 'No delivery' : 'On vacation',
+                    text: sameDay(v.from, v.to) ? 'On ${niceDate(v.from)}' : '${niceDate(v.from)} to ${niceDate(v.to)}',
+                    action: sameDay(v.from, v.to) ? 'Bring back' : 'End',
+                    onTap: () => _endVacation(v),
+                  ),
+              const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 0), child: Divider()),
+            ],
             for (final (i, s) in subs.subscriptions.indexed) ...[
               if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
               Padding(
@@ -617,40 +663,105 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
   }
 }
 
-/// "N paid deliveries left": subscriptions on autopay are paid 30 deliveries at a time.
-class _PackLine extends StatelessWidget {
-  const _PackLine({required this.pack, required this.onTap});
-  final SubPack pack;
+/// What is left of the money and the deliveries, and till when: from the paid autopay period, or from the wallet.
+class _PaySummary extends StatelessWidget {
+  const _PaySummary({this.amount, required this.amountLabel, required this.deliveries, this.paidTill, required this.note, this.warn = false, required this.onTap});
+  final double? amount;
+  final String amountLabel;
+  final int deliveries;
+  final DateTime? paidTill;
+  final String note;
+  final bool warn;
+  final VoidCallback onTap;
+
+  factory _PaySummary.pack(SubPack pack, VoidCallback onTap) {
+    final o = pack.open;
+    return _PaySummary(
+      amount: pack.balance,
+      amountLabel: 'Amount left',
+      deliveries: pack.daysLeft,
+      paidTill: pack.paidTill,
+      warn: pack.unpaid,
+      note: pack.unpaid
+          ? 'Your last payment could not be collected. Tap to try again.'
+          : o != null
+              ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
+              : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.',
+      onTap: onTap,
+    );
+  }
+
+  factory _PaySummary.wallet(SubPay p, double? balance, VoidCallback onTap) => _PaySummary(
+        amount: balance,
+        amountLabel: 'In your wallet',
+        deliveries: p.deliveriesLeft,
+        paidTill: p.paidTill,
+        warn: p.deliveriesLeft == 0 && p.runsOutOn != null,
+        note: p.runsOutOn == null
+            ? 'Each delivery is paid from your Gaia wallet.'
+            : p.deliveriesLeft == 0
+                ? 'Not enough for the delivery on ${niceDate(p.runsOutOn!)}. Tap to add money.'
+                : 'Recharge before ${niceDate(p.runsOutOn!)} to keep deliveries coming.',
+        onTap: onTap,
+      );
+
+  Widget _figure(String value, String label, {bool red = false}) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, maxLines: 1, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: red ? Brand.danger : Brand.ink)),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (amount != null) _figure(rupees(amount!), amountLabel, red: amount! < 0),
+                  _figure('$deliveries', deliveries == 1 ? 'Delivery left' : 'Deliveries left', red: deliveries == 0),
+                  if (paidTill != null) _figure(niceDate(paidTill!), 'Paid till'),
+                ]),
+                const SizedBox(height: 8),
+                Text(note, style: TextStyle(fontSize: 13, color: warn ? Brand.danger : Brand.muted, height: 1.35)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+          ]),
+        ),
+      );
+}
+
+/// A line of the subscription details with what can be done about it on the right.
+class _DetailLine extends StatelessWidget {
+  const _DetailLine({required this.title, required this.text, required this.action, required this.onTap});
+  final String title;
+  final String text;
+  final String action;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final o = pack.open;
-    final text = pack.unpaid
-        ? 'Your last payment could not be collected. Open Autopay in Account to try again.'
-        : o != null
-            ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
-            : pack.paidTill != null
-                ? 'Paid till ${niceDate(pack.paidTill!)}. The next ${pack.period?.label ?? 'period'} is paid by itself a few days before.'
-                : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.';
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: pack.daysLeft == 0 ? Brand.danger : Brand.ink)),
+              Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
-              Text(text, style: TextStyle(fontSize: 13, color: pack.unpaid ? Brand.danger : Brand.muted, height: 1.35)),
+              Text(text, style: const TextStyle(fontSize: 13.5, color: Brand.muted, height: 1.4)),
             ]),
           ),
-          const Icon(Icons.chevron_right_rounded, color: Brand.muted),
+          TextButton(onPressed: onTap, child: Text(action, style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
-      ),
-    );
-  }
+      );
 }
 
 /// Nothing paid yet: "Pay" (opens the UPI app), or the UPI app is open / autopay is on: a way to the payments.

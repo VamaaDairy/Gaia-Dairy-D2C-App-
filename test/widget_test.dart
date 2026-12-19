@@ -118,7 +118,17 @@ void main() {
         if (path == '/api/shop/banners') return http.Response(jsonEncode({'banners': []}), 200, headers: {'content-type': 'application/json'});
         if (path.endsWith('/customer/me') && req.method == 'PATCH') {
           profileBody = jsonDecode(req.body) as Map<String, dynamic>;
-          return http.Response(jsonEncode({'customer': {...profileBody!, 'phone': '9876543210'}}), 200, headers: {'content-type': 'application/json'});
+          return http.Response(jsonEncode({'customer': {...profileBody!, 'name': '${profileBody!['firstName']} ${profileBody!['lastName']}', 'phone': '9876543210'}}), 200, headers: {'content-type': 'application/json'});
+        }
+        if (path == '/api/shop/customer/addresses') {
+          return http.Response(
+              jsonEncode({
+                'addresses': [
+                  {'id': 1, 'label': 'Home', 'houseNo': 'Flat 4', 'street': 'Test Colony', 'address': 'Flat 4, Test Colony, Raipur', 'pincode': '492001', 'lat': 21.25, 'lng': 81.63, 'isDefault': true},
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'});
         }
         if (path == '/api/shop/orders' && req.method == 'POST') {
           sentBody = jsonDecode(req.body) as Map<String, dynamic>;
@@ -173,7 +183,7 @@ void main() {
       expect(find.text('Bill details'), findsOneWidget);
       expect(find.textContaining('more for free delivery'), findsOneWidget);
 
-      // checkout without a name or address: placing opens the profile instead, and an empty one is refused
+      // checkout without a name: placing opens the profile instead, and an empty one is refused
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
       expect(find.text('Add your details'), findsOneWidget);
@@ -182,17 +192,17 @@ void main() {
       expect(find.text('Edit profile'), findsOneWidget);
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
-      expect(find.text('Please enter your name'), findsOneWidget);
-      expect(find.text('Please enter your full delivery address'), findsOneWidget);
+      expect(find.text('Please enter your first name.'), findsOneWidget);
       expect(profileBody, isNull);
       expect(sentBody, isNull);
 
       // fill the profile in, save it, and back on checkout place the order
-      await tester.enterText(find.widgetWithText(TextFormField, 'Your name'), 'Asha Verma');
-      await tester.enterText(find.widgetWithText(TextFormField, 'Full address'), 'Flat 4, Test Colony, Raipur');
+      await tester.enterText(find.widgetWithText(TextField, 'First name'), 'Asha');
+      await tester.enterText(find.widgetWithText(TextField, 'Last name'), 'Verma');
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
-      expect(profileBody!['name'], 'Asha Verma');
+      expect(profileBody!['firstName'], 'Asha');
+      expect(profileBody!['lastName'], 'Verma');
       expect(find.text('Checkout'), findsOneWidget);
       expect(find.text('Asha Verma'), findsOneWidget);
       expect(sentBody, isNull); // saving the profile does not place the order by itself
@@ -206,6 +216,7 @@ void main() {
         {'sku': '1005', 'qty': 1},
       ]);
       expect(sentBody!['name'], 'Asha Verma');
+      expect(sentBody!['addressId'], 1);
 
       // confirmation, and the cart is empty again
       expect(find.text('Order placed'), findsOneWidget);
