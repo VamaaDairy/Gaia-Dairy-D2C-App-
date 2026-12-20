@@ -32,9 +32,9 @@ class WalletEntry {
 
 /// How the customer's subscriptions are paid, and how long what is paid lasts.
 class SubPay {
-  const SubPay({required this.byWallet, required this.active, this.deliveriesLeft = 0, this.paidTill, this.runsOutOn, this.nextAmount, this.renews = true, this.unpaid = false});
+  const SubPay({required this.byWallet, required this.active, this.deliveriesLeft = 0, this.paidTill, this.reserved = 0, this.needed = 0, this.canRenew = true, this.renews = true, this.unpaid = false});
 
-  /// true: each delivery's amount comes from the wallet; false: UPI Autopay packs.
+  /// true: the subscription's money is locked in the wallet; false: UPI Autopay packs.
   final bool byWallet;
 
   /// the customer has a subscription running
@@ -44,9 +44,14 @@ class SubPay {
   /// the last delivery that is paid for
   final DateTime? paidTill;
 
-  /// wallet: the first delivery the balance does not cover - recharge before it
-  final DateTime? runsOutOn;
-  final double? nextAmount;
+  /// wallet: how much of the wallet is locked (reserved) for this subscription, unspendable on anything else
+  final double reserved;
+
+  /// wallet: how much more the balance needs so the next period can be locked (0 when it is enough)
+  final double needed;
+
+  /// wallet: the free balance covers the next period's lock
+  final bool canRenew;
 
   /// autopay: renews by itself (false: cancelled, ends after the paid deliveries)
   final bool renews;
@@ -59,14 +64,17 @@ class SubPay {
     final j = v.cast<String, dynamic>();
     DateTime? d(Object? x) => x is String ? parseYmd(x) : null;
     final w = j['wallet'], p = j['pack'];
-    if (j['payBy'] == 'wallet' && w is Map) {
+    if (j['payBy'] == 'wallet') {
+      final wm = w is Map ? w : const {};
       return SubPay(
         byWallet: true,
         active: j['active'] == true,
-        deliveriesLeft: (w['deliveriesLeft'] as num?)?.toInt() ?? 0,
-        paidTill: d(w['paidTill']),
-        runsOutOn: d(w['runsOutOn']),
-        nextAmount: (w['nextAmount'] as num?)?.toDouble(),
+        // the locked amount and days left are the subscription's own, reported at the top level
+        reserved: (j['reserved'] as num?)?.toDouble() ?? 0,
+        deliveriesLeft: (j['daysLeft'] as num?)?.toInt() ?? (wm['deliveriesLeft'] as num?)?.toInt() ?? 0,
+        paidTill: d(j['paidTill']) ?? d(wm['paidTill']),
+        needed: (wm['needed'] as num?)?.toDouble() ?? 0,
+        canRenew: wm['canRenew'] != false,
       );
     }
     return SubPay(

@@ -692,16 +692,14 @@ class _PaySummary extends StatelessWidget {
   }
 
   factory _PaySummary.wallet(SubPay p, double? balance, VoidCallback onTap) => _PaySummary(
-        amount: balance,
-        amountLabel: 'In your wallet',
+        amount: p.reserved,
+        amountLabel: 'Locked for deliveries',
         deliveries: p.deliveriesLeft,
         paidTill: p.paidTill,
-        warn: p.deliveriesLeft == 0 && p.runsOutOn != null,
-        note: p.runsOutOn == null
-            ? 'Each delivery is paid from your Gaia wallet.'
-            : p.deliveriesLeft == 0
-                ? 'Not enough for the delivery on ${niceDate(p.runsOutOn!)}. Tap to add money.'
-                : 'Recharge before ${niceDate(p.runsOutOn!)} to keep deliveries coming.',
+        warn: !p.canRenew && p.needed > 0,
+        note: p.canRenew
+            ? "Locked in your Gaia wallet for these deliveries; it can't be spent on anything else."
+            : 'Add ${rupees(p.needed)} to lock the next period, or deliveries pause. Tap to add money.',
         onTap: onTap,
       );
 

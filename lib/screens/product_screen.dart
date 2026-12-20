@@ -253,16 +253,6 @@ class _Header extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: Brand.accentTint, borderRadius: BorderRadius.circular(6)),
-                child: Text(p.category, style: const TextStyle(color: Brand.accent, fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           // the website's Kamal title
           Text(p.name, style: const TextStyle(fontFamily: displayFont, fontSize: 30, height: 1.15, color: Brand.accent)),
           if (sizes.length > 1) ...[

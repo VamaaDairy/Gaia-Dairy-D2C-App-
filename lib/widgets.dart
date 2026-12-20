@@ -677,14 +677,14 @@ class BillDetails extends ConsumerWidget {
             Container(
               margin: const EdgeInsets.only(top: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(8), border: Border.all(color: Brand.accent)),
               child: Text('You save ${rupees(q.savings)} on this order', style: const TextStyle(color: Brand.accent, fontSize: 12.5, fontWeight: FontWeight.w600)),
             ),
           if (toFree > 0)
             Container(
               margin: const EdgeInsets.only(top: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: Brand.accentTint, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(8), border: Border.all(color: Brand.line)),
               child: Text('Add items worth ${rupees(toFree)} more for free delivery',
                   style: const TextStyle(color: Brand.accent, fontSize: 12, fontWeight: FontWeight.w600)),
             ),
@@ -721,7 +721,7 @@ class OfferApplied extends StatelessWidget {
         padding: const EdgeInsets.only(top: 5),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-          decoration: BoxDecoration(color: Brand.sky, borderRadius: BorderRadius.circular(5)),
+          decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(5), border: Border.all(color: Brand.line)),
           child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.accent, fontWeight: FontWeight.w600)),
         ),
       );
@@ -790,7 +790,7 @@ class _CartOffersState extends ConsumerState<CartOffers> {
         Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: Brand.accentTint, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(8), border: Border.all(color: Brand.line)),
           child: Text(h, style: const TextStyle(color: Brand.accent, fontSize: 12.5, fontWeight: FontWeight.w600)),
         ),
       if (applied)
