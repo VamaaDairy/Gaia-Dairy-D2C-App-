@@ -173,17 +173,18 @@ void main() {
     expect(_sent['PUT /subscriptions/vacation'], {'from': ymd(from), 'to': ymd(to), 'skip': false});
   });
 
-  testWidgets('calendar: paid from the wallet, it shows the balance and how far it goes', (t) async {
+  testWidgets('calendar: paid from the wallet, it shows the locked amount and how far it goes', (t) async {
     await _show(t, const MyCalendarScreen(), on: {
       'GET /subscriptions': () => _calendar(),
       'GET /wallet': () => {
             'balance': 250, 'entries': [],
-            'subscription': {'payBy': 'wallet', 'active': true, 'wallet': {'deliveriesLeft': 10, 'paidTill': '2026-12-30', 'runsOutOn': '2026-12-31', 'nextAmount': 25}},
+            // the server reports the locked (reserved) amount and days left at the top level
+            'subscription': {'payBy': 'wallet', 'active': true, 'reserved': 250, 'daysLeft': 10, 'paidTill': '2026-12-30', 'wallet': {'balance': 250, 'canRenew': true, 'needed': 0, 'deliveriesLeft': 10}},
           },
     });
     expect(find.text('₹250'), findsOneWidget);
-    expect(find.text('In your wallet'), findsOneWidget);
-    expect(find.textContaining('Recharge before 31 Dec 2026'), findsOneWidget);
+    expect(find.text('Locked for deliveries'), findsOneWidget);
+    expect(find.textContaining("can't be spent on anything else"), findsOneWidget);
     expect(find.text('Pay to start your deliveries'), findsNothing);
   });
 
