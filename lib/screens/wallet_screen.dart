@@ -84,12 +84,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final lines = <String>[];
     var warn = false;
     if (p.byWallet) {
-      if (p.deliveriesLeft > 0 && p.paidTill != null) {
-        lines.add('Enough for ${p.deliveriesLeft} ${p.deliveriesLeft == 1 ? 'delivery' : 'deliveries'}, till ${_day(p.paidTill!)}.');
-        if (p.runsOutOn != null) lines.add('Recharge before ${_day(p.runsOutOn!)} to keep them coming.');
-      } else if (p.runsOutOn != null) {
+      if (p.reserved > 0 || p.deliveriesLeft > 0) {
+        lines.add('${rupees(p.reserved)} locked for this subscription — ${p.deliveriesLeft} ${p.deliveriesLeft == 1 ? 'delivery' : 'deliveries'} left${p.paidTill != null ? ', till ${_day(p.paidTill!)}' : ''}.');
+        lines.add("This money is set aside for your deliveries and can't be spent on anything else.");
+      }
+      if (!p.canRenew && p.needed > 0) {
         warn = true;
-        lines.add('Not enough for the delivery on ${_day(p.runsOutOn!)}${p.nextAmount != null ? ' (${rupees(p.nextAmount!)})' : ''}. Add money and deliveries carry on.');
+        lines.add('Add ${rupees(p.needed)} so the next period can be locked, or deliveries pause.');
       }
     } else {
       if (p.paidTill != null) lines.add('Paid till ${_day(p.paidTill!)} · ${p.deliveriesLeft} ${p.deliveriesLeft == 1 ? 'delivery' : 'deliveries'} left.');
@@ -105,7 +106,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Subscription', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text(p.byWallet ? 'Paid from your Gaia wallet' : 'Paid by UPI Autopay', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
+        Text(p.byWallet ? 'Locked in your Gaia wallet' : 'Paid by UPI Autopay', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         for (final l in lines)
           Padding(

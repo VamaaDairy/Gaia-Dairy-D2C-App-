@@ -186,7 +186,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     if (!await CustomerLoginScreen.ensure(context, reason: 'Sign in or create an account to start your subscription.')) return;
     if (!mounted) return;
     // by UPI Autopay: saving it opens the UPI app, where autopay is approved and the first period paid in one step
-    // (already on: the next payment is simply taken by itself). From the wallet: each delivery is paid when it is made.
+    // (already on: the next payment is simply taken by itself). From the wallet: the period's amount is locked now.
     final byWallet = _byWallet ?? ref.read(walletProvider).subPay?.byWallet ?? false;
     final store = ref.read(subscriptionsProvider.notifier);
     final hadNotes = (ref.read(subscriptionsProvider).calendar?.deliverNotes ?? '').isNotEmpty;
@@ -201,7 +201,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
         try {
           r = await store.subscribe(
               product: widget.product, qty: _qty, plan: _plan, to: who.at(to), addressId: to.id, notes: notes,
-              skipDays: _removed.toList(), period: byWallet ? null : _period, payBy: byWallet ? 'wallet' : 'autopay');
+              skipDays: _removed.toList(), period: _period, payBy: byWallet ? 'wallet' : 'autopay');
         } on ApiException catch (e) {
           needsMoney = byWallet && e.message.contains('wallet');
           rethrow;
@@ -228,7 +228,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
     setState(() => _busy = true);
     try {
       if (byWallet) {
-        messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. Each delivery is paid from your Gaia wallet.')));
+        messenger.showSnackBar(const SnackBar(content: Text('Subscription saved. This period\'s amount is now locked in your Gaia wallet.')));
         unawaited(ref.read(walletProvider.notifier).refresh());
       } else if (r.payUrl != null) {
         await openPayment(r.payUrl!);
@@ -473,16 +473,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               ]),
             ),
           ],
-          if (_subscribe && byWallet)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-              child: Text(
-                  'Each delivery is paid from your wallet when it is made.${wallet.balance != null ? ' Balance ${rupees(wallet.balance!)}.' : ''}'
-                  ' We remind you before it runs out.',
-                  style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
-            ),
-          if (_subscribe && !byWallet) ...[
-            label('Pay for'),
+          if (_subscribe) ...[
+            // the period: for autopay it is paid now; for the wallet that much is locked now
+            label(byWallet ? 'Lock for' : 'Pay for'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: PackPeriodChoice(value: period, from: _firstDelivery() ?? _start, onChanged: (p) => setState(() => _period = p)),
@@ -494,7 +487,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
                   child: Text(
                       payCount == 0
                           ? 'No deliveries in this period with this plan.'
-                          : '$payCount ${payCount == 1 ? 'delivery' : 'deliveries'} paid at once by autopay, then again every ${period.label}',
+                          : byWallet
+                              ? "$payCount ${payCount == 1 ? 'delivery' : 'deliveries'} locked in your wallet now; this money can't be spent on anything else.${wallet.balance != null ? ' Balance ${rupees(wallet.balance!)}.' : ''}"
+                              : '$payCount ${payCount == 1 ? 'delivery' : 'deliveries'} paid at once by autopay, then again every ${period.label}',
                       style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
                 ),
                 if (payCount > 0) Text('≈ ${rupees(payCost)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
@@ -508,8 +503,9 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Text(
               _subscribe && byWallet
-                  ? 'Paid from your Gaia wallet, one delivery at a time. Skipped days cost nothing. With too little in the wallet, deliveries stop '
-                      'and start again by themselves after you add money. Skip or change any day from Calendar until 9 PM the evening before. '
+                  ? "Paid from your Gaia wallet: this period's amount is locked now and can't be spent on anything else; each delivery uses it up. "
+                      'Skipped days cost nothing and stay locked for later. When it runs low we ask you to add money and lock the next period, '
+                      'or deliveries pause. Skip or change any day from Calendar until 9 PM the evening before. '
                       'Items may vary slightly in size and weight.'
                   : _subscribe
                   ? 'Paid by UPI Autopay for ${period.label} at a time: you pay the first in your UPI app now, the next ones are taken by themselves. '
