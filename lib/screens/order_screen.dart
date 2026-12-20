@@ -495,7 +495,7 @@ class _RateDeliveryState extends ConsumerState<_RateDelivery> {
                           _stars = i;
                           _editing = true;
                         }),
-                child: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 40, color: i <= _stars ? Brand.accent : const Color(0xFFCBD2DE)),
+                child: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 40, color: i <= _stars ? Brand.accent : const Color(0xFFD6CFAE)),
               ),
             ),
           const SizedBox(width: 6),

@@ -13,7 +13,7 @@ import 'order_screen.dart';
 (Color, IconData) statusLook(String status) => switch (status) {
       'delivered' => (Brand.veg, Icons.check_circle_rounded),
       'cancelled' => (Brand.danger, Icons.cancel_rounded),
-      'out_for_delivery' => (Brand.sky, Icons.two_wheeler_rounded),
+      'out_for_delivery' => (Brand.accent, Icons.two_wheeler_rounded),
       'confirmed' => (Brand.accent, Icons.inventory_2_outlined),
       _ => (Brand.warn, Icons.schedule_rounded),
     };

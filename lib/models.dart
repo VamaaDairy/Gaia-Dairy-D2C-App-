@@ -489,7 +489,7 @@ class ShopBanner {
 
   static Color _hex(String? s) {
     final v = int.tryParse((s ?? '').replaceFirst('#', ''), radix: 16);
-    return v == null ? const Color(0xFF4A86E0) : Color(0xFF000000 | v);
+    return v == null ? const Color(0xFF2F3992) : Color(0xFF000000 | v);
   }
 }
 
@@ -497,9 +497,9 @@ class ShopBanner {
 /// Keep in step with the seed in db/049_shop_banner.sql.
 const defaultBanners = [
   ShopBanner(id: -1, title: 'Farm-fresh goodness at your doorstep', subtitle: 'Antibiotic free. Untouched by hand.', bgColor: Color(0xFF2F3992)),
-  ShopBanner(id: -2, title: 'Quality products curated for your healthy routine', subtitle: 'Gaia Toned Milk, packed fresh every morning', cta: 'Order milk', sku: '1003', bgColor: Color(0xFF3A44A0)),
+  ShopBanner(id: -2, title: 'Quality products curated for your healthy routine', subtitle: 'Gaia Toned Milk, packed fresh every morning', cta: 'Order milk', sku: '1003', bgColor: Color(0xFF2F3992)),
   ShopBanner(id: -3, title: 'Pure Desi Ghee, slow-cooked the traditional way', cta: 'Shop ghee', sku: '1031', bgColor: Color(0xFF2F3992)),
-  ShopBanner(id: -4, title: 'Soft, fresh paneer, rich in protein', cta: 'Add paneer', sku: '1005', bgColor: Color(0xFF3A44A0)),
+  ShopBanner(id: -4, title: 'Soft, fresh paneer, rich in protein', cta: 'Add paneer', sku: '1005', bgColor: Color(0xFF2F3992)),
   ShopBanner(id: -5, title: 'Pin your exact doorstep for perfectly timed delivery', subtitle: 'Drop a pin on the map at checkout', bgColor: Color(0xFF2F3992)),
 ];
 
