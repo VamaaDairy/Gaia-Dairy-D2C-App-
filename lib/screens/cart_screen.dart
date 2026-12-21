@@ -101,6 +101,8 @@ class CartScreen extends ConsumerWidget {
           const CartOffers(),
           const SizedBox(height: 12),
           const BillDetails(),
+          const SizedBox(height: 22),
+          const PaymentMarks(),
         ],
       ),
       bottomNavigationBar: SafeArea(
