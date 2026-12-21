@@ -867,7 +867,8 @@ class PaymentMarks extends StatelessWidget {
   /// Show the small "100% Secure Payments" line above the marks.
   final bool caption;
 
-  static const _marks = ['visa', 'mastercard', 'rupay', 'upi', 'amazonpay', 'card'];
+  /// The official logos (from Wikimedia Commons), each trimmed with even padding.
+  static const _marks = {'visa': 'Visa', 'mastercard': 'Mastercard', 'rupay': 'RuPay', 'upi': 'UPI', 'amazonpay': 'Amazon Pay'};
 
   @override
   Widget build(BuildContext context) => Column(
@@ -885,14 +886,20 @@ class PaymentMarks extends StatelessWidget {
             ),
             const SizedBox(height: 10),
           ],
+          // every logo in a tile of the same size, fitted inside it, so none is cut and the row stays even
           Wrap(
-            spacing: 16,
-            runSpacing: 10,
+            spacing: 8,
+            runSpacing: 8,
             alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final m in _marks)
-                Image.asset('assets/images/pay/$m.png', height: 22, filterQuality: FilterQuality.medium),
+              for (final m in _marks.entries)
+                Container(
+                  width: 56,
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Brand.line)),
+                  child: Image.asset('assets/images/pay/${m.key}.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: m.value),
+                ),
             ],
           ),
         ],
