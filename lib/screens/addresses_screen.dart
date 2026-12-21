@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../form_parts.dart';
+import '../store/core.dart';
 import '../milk_loader.dart';
 import '../models.dart';
 import '../store/addresses.dart';
@@ -223,13 +224,24 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   }
 
   Future<void> _save() async {
-    final miss = addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text, spot: _spot);
+    final miss = addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text);
     if (miss != null) return setState(() => _error = miss);
     final nav = Navigator.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
+    if (_spot == null) {
+      final p = await autoSpot(ref.read(apiProvider), house: _house.text, street: _street.text, landmark: _landmark.text, pincode: _pincode.text);
+      if (!mounted) return;
+      if (p == null) {
+        return setState(() {
+          _busy = false;
+          _error = 'We could not find this address on the map. Check the street and pincode, or locate your home on the map.';
+        });
+      }
+      setState(() => _spot = p);
+    }
     try {
       final a = await ref.read(addressesProvider.notifier).save({
         // an address named something else before keeps that name
@@ -317,10 +329,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
 }
 
 /// What is still missing in an address form, in the order it is asked; null when it can be saved.
-String? addressProblem({required String house, required String street, required String pincode, required PickedLocation? spot}) {
+/// The pin is not asked for: one is found when the form is saved (see [autoSpot]).
+String? addressProblem({required String house, required String street, required String pincode}) {
   if (house.trim().isEmpty) return 'Enter your flat or house number.';
   if (street.trim().length < 3) return 'Enter your street, society or colony.';
   if (!isRaipurPincode(pincode)) return 'Enter a Raipur pincode (4920xx). We deliver only in Raipur.';
-  if (spot == null) return 'Choose your current location or locate it on the map.';
   return null;
 }

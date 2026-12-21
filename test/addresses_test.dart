@@ -102,8 +102,15 @@ void main() {
     expect(_sent['POST /orders']!['notes'], 'Leave at the gate');
   });
 
-  testWidgets('a new address needs house, street, a Raipur pincode and a pin', (t) async {
-    await _show(t, const AddressFormScreen(), book: []);
+  testWidgets('a new address needs house, street and a Raipur pincode; the pin is found by itself', (t) async {
+    await _show(t, const AddressFormScreen(), book: [], on: {
+      'GET /geo/autocomplete': () => {
+            'suggestions': [
+              {'title': 'Civil Lines', 'address': 'Civil Lines, Raipur', 'lat': 21.24, 'lng': 81.65}
+            ]
+          },
+      'POST /customer/addresses': () => {'address': _addr(9, 'Home', '4'), 'addresses': [_addr(9, 'Home', '4')]},
+    });
     Future<void> save(String problem) async {
       await t.tap(find.text('Save address'));
       await t.pump();
@@ -116,9 +123,13 @@ void main() {
     await t.enterText(find.widgetWithText(TextField, 'Street, society or colony'), 'Civil Lines');
     await t.enterText(find.widgetWithText(TextField, 'Pincode'), '400001');
     await save('Raipur pincode');
-    await t.enterText(find.widgetWithText(TextField, 'Pincode'), '492001');
-    await save('current location or locate it');
     expect(_sent.containsKey('POST /customer/addresses'), isFalse);
+    // no map: the typed address is looked up, and saved with the match's pin
+    await t.enterText(find.widgetWithText(TextField, 'Pincode'), '492001');
+    await t.tap(find.text('Save address'));
+    await _settle(t);
+    expect(_sent['POST /customer/addresses']?['lat'], 21.24);
+    expect(_sent['POST /customer/addresses']?['lng'], 81.65);
   });
 
   testWidgets('a saved address is changed in place; the main one cannot be removed', (t) async {
