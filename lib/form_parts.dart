@@ -2,11 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
+import 'api.dart';
 import 'models.dart';
 import 'screens/address_picker_screen.dart';
 import 'store/core.dart';
 import 'subscription_widgets.dart';
 import 'theme.dart';
+
+/// The phone's current location, named by the map; or why it could not be had.
+Future<({PickedLocation? spot, String? problem})> phoneSpot(Api api) async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return (spot: null, problem: 'Turn on the phone\'s location (GPS), or locate your home on the map.');
+    var perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      return (spot: null, problem: 'Allow location for Gaia, or locate your home on the map.');
+    }
+    final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
+    PickedLocation? named;
+    try {
+      named = await api.reverse(p.latitude, p.longitude);
+    } catch (_) {}
+    // the pin is where the phone is; the map only gives it a name
+    return (spot: PickedLocation(lat: p.latitude, lng: p.longitude, address: named?.address ?? 'Your current location', pincode: named?.pincode), problem: null);
+  } catch (_) {
+    return (spot: null, problem: 'Could not get your location. Locate your home on the map instead.');
+  }
+}
+
+/// A pin for an address form saved without one, so the map is never a must: the typed address is looked up on the
+/// map and the closest match is used (one with the same pincode first). Null when nothing is found.
+Future<PickedLocation?> autoSpot(Api api, {required String house, required String street, required String landmark, required String pincode}) async {
+  const raipur = GeoPoint(21.2514, 81.6296);
+  final pin = pincode.trim();
+  final parts = [house, street, landmark, pin].map((e) => e.trim()).where((e) => e.isNotEmpty);
+  // the whole address first, then without the house number and landmark (the map rarely knows those)
+  for (final q in ['${parts.join(', ')}, Raipur', '${street.trim()}, $pin, Raipur', '${street.trim()}, Raipur']) {
+    try {
+      final s = await api.searchPlaces(q, near: raipur);
+      if (s.isEmpty) continue;
+      final best = s.firstWhere((p) => pin.isNotEmpty && p.address.contains(pin), orElse: () => s.first);
+      return PickedLocation(lat: best.lat, lng: best.lng, address: best.address.isNotEmpty ? best.address : best.title, pincode: pin.isEmpty ? null : pin);
+    } catch (_) {}
+  }
+  return null;
+}
 
 /// "Your location": the phone's current location, or a pin on the map. Used at sign-up and for saved addresses.
 class SpotPicker extends ConsumerStatefulWidget {
@@ -29,33 +69,11 @@ class _SpotPickerState extends ConsumerState<SpotPicker> {
   Future<void> _current() async {
     setState(() => _locating = true);
     widget.onProblem(null);
-    String? problem;
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        problem = 'Turn on the phone\'s location (GPS), or locate your home on the map.';
-      } else {
-        var perm = await Geolocator.checkPermission();
-        if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-        if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-          problem = 'Allow location for Gaia, or locate your home on the map.';
-        } else {
-          final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-          PickedLocation? named;
-          try {
-            named = await ref.read(apiProvider).reverse(p.latitude, p.longitude);
-          } catch (_) {}
-          // the pin is where the phone is; the map only gives it a name
-          if (mounted) {
-            widget.onPicked(PickedLocation(lat: p.latitude, lng: p.longitude, address: named?.address ?? 'Your current location', pincode: named?.pincode));
-          }
-        }
-      }
-    } catch (_) {
-      problem = 'Could not get your location. Locate your home on the map instead.';
-    }
+    final r = await phoneSpot(ref.read(apiProvider));
     if (!mounted) return;
     setState(() => _locating = false);
-    if (problem != null) widget.onProblem(problem);
+    if (r.spot != null) widget.onPicked(r.spot!);
+    if (r.problem != null) widget.onProblem(r.problem);
   }
 
   Future<void> _onMap() async {
@@ -69,7 +87,7 @@ class _SpotPickerState extends ConsumerState<SpotPicker> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Your location', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
       const SizedBox(height: 4),
-      const Text('So the delivery partner finds your door.', style: TextStyle(color: Brand.muted, fontSize: 13.5)),
+      const Text('Found from your address when you save. To be exact, locate your home on the map.', style: TextStyle(color: Brand.muted, fontSize: 13.5)),
       const SizedBox(height: 12),
       if (spot != null)
         Padding(

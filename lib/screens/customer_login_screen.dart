@@ -143,8 +143,23 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         ? 'Please enter your first name.'
         : _last.text.trim().isEmpty
             ? 'Please enter your last name.'
-            : addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text, spot: _spot);
+            : addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text);
     if (miss != null) return setState(() => _error = miss);
+    // no pin chosen: the typed address is looked up on the map, so the map is never a must
+    if (_spot == null) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      final p = await autoSpot(ref.read(apiProvider), house: _house.text, street: _street.text, landmark: _landmark.text, pincode: _pincode.text);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _spot = p;
+        if (p == null) _error = 'We could not find this address on the map. Check the street and pincode, or locate your home on the map.';
+      });
+      if (p == null) return;
+    }
     // a friend's code is checked now, so a typo is fixed before the SMS code is used up
     final code = _code.text.trim().toUpperCase();
     if (code.isNotEmpty && _codeFrom == null) {
