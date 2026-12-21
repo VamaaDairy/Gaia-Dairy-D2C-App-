@@ -520,6 +520,10 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
               child: Text(p.description!.trim(), style: const TextStyle(fontSize: 13.5, color: Brand.muted, height: 1.45)),
             ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 24, 20, 8),
+            child: PaymentMarks(),
+          ),
         ],
       ),
       // start date and confirm, always in reach
