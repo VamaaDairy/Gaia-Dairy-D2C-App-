@@ -17,9 +17,9 @@
 		</dict>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Gaia Dairy uses your location to deliver to the right place and to show your delivery on the map.</string>
+	<string>Gaia Fresh uses your location to deliver to the right place and to show your delivery on the map.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Gaia Dairy uses Face ID so you can sign in without typing your PIN.</string>
+	<string>Gaia Fresh uses Face ID so you can sign in without typing your PIN.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array><string>tel</string><string>https</string></array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -27,7 +27,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Gaia Dairy</string>
+	<string>Gaia Fresh</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -88,8 +88,8 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Gaia Dairy uses the camera so you can add a photo when you report a problem with an order.</string>
+	<string>Gaia Fresh uses the camera so you can add a photo when you report a problem with an order.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Gaia Dairy opens your photos so you can add one when you report a problem with an order.</string>
+	<string>Gaia Fresh opens your photos so you can add one when you report a problem with an order.</string>
 </dict>
 </plist>
