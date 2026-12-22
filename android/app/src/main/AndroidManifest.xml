@@ -24,7 +24,7 @@
     <!-- the Easebuzz payment SDK brings its own app label: ours wins -->
     <application
         tools:replace="android:label"
-        android:label="Gaia Dairy"
+        android:label="Gaia Fresh"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
