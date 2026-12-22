@@ -329,8 +329,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         SliverToBoxAdapter(child: PurityRow(products: catalog.products, onOpen: open)),
         SliverToBoxAdapter(child: WhyGaia(freeAbove: catalog.rule.freeAbove)),
       ],
-      if (!searching)
-        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 4), child: PaymentMarks())),
       const SliverToBoxAdapter(child: SizedBox(height: 28)),
     ];
   }

@@ -859,49 +859,27 @@ class _CartOffersState extends ConsumerState<CartOffers> {
   }
 }
 
-/// The payment methods we accept - a "100% Secure Payments" strip for the cart,
-/// subscribe and home screens. Marks live in assets/images/pay/.
+/// The payment methods we accept, shown on the cart and subscribe (payment) screens.
+/// Marks live in assets/images/pay/ as transparent PNGs, so they sit on the app's own
+/// background with no white tile behind them.
 class PaymentMarks extends StatelessWidget {
-  const PaymentMarks({super.key, this.caption = true});
-
-  /// Show the small "100% Secure Payments" line above the marks.
-  final bool caption;
+  const PaymentMarks({super.key});
 
   /// The official logos (from Wikimedia Commons), each trimmed with even padding.
   static const _marks = {'visa': 'Visa', 'mastercard': 'Mastercard', 'rupay': 'RuPay', 'upi': 'UPI', 'amazonpay': 'Amazon Pay'};
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Wrap(
+        spacing: 16,
+        runSpacing: 12,
+        alignment: WrapAlignment.center,
         children: [
-          if (caption) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
-                Icon(Icons.lock_outline, size: 13, color: Brand.muted),
-                SizedBox(width: 5),
-                Text('100% Secure Payments',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Brand.muted, letterSpacing: 0.2)),
-              ],
+          for (final m in _marks.entries)
+            SizedBox(
+              width: 54,
+              height: 28,
+              child: Image.asset('assets/images/pay/${m.key}.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: m.value),
             ),
-            const SizedBox(height: 10),
-          ],
-          // every logo in a tile of the same size, fitted inside it, so none is cut and the row stays even
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final m in _marks.entries)
-                Container(
-                  width: 56,
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Brand.line)),
-                  child: Image.asset('assets/images/pay/${m.key}.png', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: m.value),
-                ),
-            ],
-          ),
         ],
       );
 }
