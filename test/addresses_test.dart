@@ -117,15 +117,17 @@ void main() {
       expect(find.textContaining(problem), findsOneWidget);
     }
 
-    await save('flat or house number');
-    await t.enterText(find.widgetWithText(TextField, 'Flat / house no.'), '4');
-    await save('street, society');
+    await save('enter your street, society');
     await t.enterText(find.widgetWithText(TextField, 'Street, society or colony'), 'Civil Lines');
     await t.enterText(find.widgetWithText(TextField, 'Pincode'), '400001');
     await save('Raipur pincode');
+    // found on the map or not, the house number is always needed
+    await t.enterText(find.widgetWithText(TextField, 'Pincode'), '492001');
+    await _settle(t);
+    await save('flat or house number');
+    await t.enterText(find.widgetWithText(TextField, 'Flat / house no.'), '4');
     expect(_sent.containsKey('POST /customer/addresses'), isFalse);
     // no map: the typed address is looked up, and saved with the match's pin
-    await t.enterText(find.widgetWithText(TextField, 'Pincode'), '492001');
     await t.tap(find.text('Save address'));
     await _settle(t);
     expect(_sent['POST /customer/addresses']?['lat'], 21.24);

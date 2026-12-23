@@ -6,23 +6,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../address_fields.dart';
 import '../api.dart';
 import '../models.dart';
 import '../store/catalog.dart';
 import '../store/core.dart';
-import 'addresses_screen.dart';
 import '../form_parts.dart';
 import '../pin_pad.dart';
 import '../store/account.dart';
 import '../store/biometric.dart';
 import '../theme.dart';
+import '../ui.dart';
 
 enum _Mode { signIn, signUp, reset }
 
-/// One thing per screen, each with our own on-screen number pad (no system keyboard, except for the name).
-/// signIn: mobile -> PIN. signUp: your details (name, dates, address, location) -> mobile -> SMS code -> choose PIN -> confirm PIN.
+/// One thing per screen, each with our own on-screen number pad (no system keyboard, except for the name and address).
+/// signIn: mobile -> PIN. signUp: name -> dates (optional) -> address -> mobile -> SMS code -> choose PIN -> confirm PIN.
 /// reset: mobile -> SMS code -> choose PIN -> confirm PIN.
-enum _Step { name, mobile, signInPin, otp, createPin, confirmPin }
+enum _Step { name, dates, address, mobile, signInPin, otp, createPin, confirmPin }
 
 /// Sign in or create an account - both on one screen. Ordering needs one; the cart does not.
 /// Creating an account (and recovering a forgotten PIN) confirms the mobile number with an SMS code.
@@ -52,14 +53,10 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   bool _pinMismatch = false;
   final _name = TextEditingController(); // first name
   final _last = TextEditingController();
-  final _house = TextEditingController();
-  final _street = TextEditingController();
-  final _landmark = TextEditingController();
-  final _pincode = TextEditingController();
+  final _address = AddressDraft();
   final _code = TextEditingController(); // a friend's referral code (optional)
   String? _codeFrom; // whose code it is, once checked
   DateTime? _dob, _anniversary;
-  PickedLocation? _spot;
   Uint8List? _photo;
   final _otp = TextEditingController();
   late _Mode _mode = widget.startWithSignUp ? _Mode.signUp : _Mode.signIn;
@@ -100,9 +97,10 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
-    for (final c in [_phone, _pin, _pin2, _name, _last, _house, _street, _landmark, _pincode, _code, _otp]) {
+    for (final c in [_phone, _pin, _pin2, _name, _last, _code, _otp]) {
       c.dispose();
     }
+    _address.dispose();
     super.dispose();
   }
 
@@ -138,41 +136,53 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     return false;
   }
 
-  Future<void> _nameDone() async {
+  void _go(_Step to) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = to;
+      _error = null;
+    });
+  }
+
+  void _nameDone() {
     final miss = _name.text.trim().length < 2
         ? 'Please enter your first name.'
         : _last.text.trim().isEmpty
             ? 'Please enter your last name.'
-            : addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text);
+            : null;
     if (miss != null) return setState(() => _error = miss);
-    // no pin chosen: the typed address is looked up on the map, so the map is never a must
-    if (_spot == null) {
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      final p = await autoSpot(ref.read(apiProvider), house: _house.text, street: _street.text, landmark: _landmark.text, pincode: _pincode.text);
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _spot = p;
-        if (p == null) _error = 'We could not find this address on the map. Check the street and pincode, or locate your home on the map.';
-      });
-      if (p == null) return;
-    }
+    _go(_Step.dates);
+  }
+
+  Future<void> _datesDone() async {
     // a friend's code is checked now, so a typo is fixed before the SMS code is used up
     final code = _code.text.trim().toUpperCase();
     if (code.isNotEmpty && _codeFrom == null) {
       final ok = await _run(() async => _codeFrom = await ref.read(apiProvider).referrer(code));
       if (!ok || !mounted) return;
     }
+    _go(_Step.address);
+  }
+
+  Future<void> _addressDone() async {
     FocusScope.of(context).unfocus();
-    // the number was already typed on the sign-in screen before "Create account" was tapped: don't ask for it twice
-    if (RegExp(r'^[6-9]\d{9}$').hasMatch(_digits)) return _mobileDone();
+    final miss = _address.problem;
+    if (miss != null) return setState(() => _error = miss);
+    // no pin yet: the typed address is looked up, so the map is never a must
     setState(() {
-      _step = _Step.mobile;
+      _busy = true;
       _error = null;
     });
+    final found = await _address.find(ref.read(apiProvider));
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (!found) _error = AddressDraft.noMatch;
+    });
+    if (!found) return;
+    // the number was already typed on the sign-in screen before "Create account" was tapped: don't ask for it twice
+    if (RegExp(r'^[6-9]\d{9}$').hasMatch(_digits)) return _mobileDone();
+    _go(_Step.mobile);
   }
 
   Future<void> _mobileDone() async {
@@ -368,6 +378,8 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         _Step.confirmPin => _Step.createPin,
         _Step.createPin => _Step.otp,
         _Step.otp || _Step.signInPin => _Step.mobile,
+        _Step.mobile => _Step.address,
+        _Step.address => _Step.dates,
         _ => _Step.name,
       };
       if (_step == _Step.createPin || _step == _Step.mobile) _pin.clear();
@@ -388,7 +400,9 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
       child: Scaffold(
         appBar: AppBar(leading: _step == _first ? null : IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: _busy ? null : _back)),
         body: switch (_step) {
-          _Step.name => AutofillGroup(child: ListView(padding: const EdgeInsets.fromLTRB(24, 0, 24, 24), children: [_nameStep()])),
+          _Step.name => _nameStep(),
+          _Step.dates => _datesStep(),
+          _Step.address => _addressStep(),
           _Step.mobile => _mobileStep(),
           _Step.signInPin => _signInPinStep(),
           _Step.otp => _otpStep(),
@@ -481,23 +495,9 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
         'lastName': _last.text.trim(),
         'dob': _dob == null ? null : ymd(_dob!),
         'anniversary': _anniversary == null ? null : ymd(_anniversary!),
-        'address': {
-          'houseNo': _house.text.trim(),
-          'street': _street.text.trim(),
-          'landmark': _landmark.text.trim(),
-          'pincode': _pincode.text.trim(),
-          'lat': _spot?.lat,
-          'lng': _spot?.lng,
-        },
+        'address': _address.toJson(),
         if (_code.text.trim().isNotEmpty) 'referralCode': _code.text.trim().toUpperCase(),
       };
-
-  void _setSpot(PickedLocation p) => setState(() {
-        _spot = p;
-        _error = null;
-        // the map knows the pincode: fill it in when it was left empty
-        if (_pincode.text.trim().isEmpty && p.pincode != null && isRaipurPincode(p.pincode!)) _pincode.text = p.pincode!;
-      });
 
   /// Optional: a photo of the gate or door, sent once the account exists.
   Future<void> _pickPhoto() async {
@@ -556,75 +556,113 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     ]);
   }
 
-  Widget _field(TextEditingController c, String label, IconData icon, {List<String> hints = const [], TextInputType? type, int? max}) => Padding(
+  Widget _field(TextEditingController c, String label, IconData icon, {List<String> hints = const [], TextInputAction action = TextInputAction.next}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(
           controller: c,
-          keyboardType: type,
-          maxLength: max,
-          textCapitalization: type == null ? TextCapitalization.words : TextCapitalization.none,
-          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: action,
           autofillHints: hints,
           onChanged: (_) => _error == null ? null : setState(() => _error = null),
-          decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon), counterText: ''),
+          decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
         ),
       );
 
-  Widget _nameStep() {
-    final offer = ref.watch(catalogProvider).catalog?.referral;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _logo(),
-      const SizedBox(height: 20),
-      _title('Create your account', widget.reason ?? 'One account for all your Gaia orders, on any phone.'),
-      const SizedBox(height: 22),
-      _modeTabs(),
-      const SizedBox(height: 22),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _field(_name, 'First name', Icons.person_outline, hints: const [AutofillHints.givenName])),
-        const SizedBox(width: 10),
-        Expanded(child: _field(_last, 'Last name', Icons.person_outline, hints: const [AutofillHints.familyName])),
-      ]),
-      OptionalDateField(label: 'Date of birth', icon: Icons.cake_outlined, value: _dob, enabled: !_busy, onChanged: (d) => setState(() => _dob = d)),
-      const SizedBox(height: 12),
-      OptionalDateField(
-          label: 'Marriage anniversary', icon: Icons.favorite_outline, value: _anniversary, yearsBack: 5, enabled: !_busy, onChanged: (d) => setState(() => _anniversary = d)),
-      const SizedBox(height: 24),
-      const Text('Delivery address', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 12),
-      _field(_house, 'Flat / house no.', Icons.home_outlined, hints: const [AutofillHints.streetAddressLine1]),
-      _field(_street, 'Street, society or colony', Icons.signpost_outlined, hints: const [AutofillHints.streetAddressLine2]),
-      _field(_landmark, 'Landmark (optional)', Icons.place_outlined),
-      _field(_pincode, 'Pincode', Icons.pin_drop_outlined, hints: const [AutofillHints.postalCode], type: TextInputType.number, max: 6),
-      const SizedBox(height: 8),
-      SpotPicker(spot: _spot, enabled: !_busy, onPicked: _setSpot, onProblem: (m) => setState(() => _error = m)),
-      const SizedBox(height: 22),
-      _photoRow(),
-      if (offer != null) ...[
-        const SizedBox(height: 24),
-        TextField(
-          controller: _code,
-          textCapitalization: TextCapitalization.characters,
-          onChanged: (_) => setState(() {
-            _codeFrom = null;
-            _error = null;
-          }),
-          decoration: InputDecoration(
-            labelText: 'Referral code (optional)',
-            prefixIcon: const Icon(Icons.card_giftcard_outlined),
-            helperText: _codeFrom != null
-                ? 'Code from $_codeFrom. You get ${rupees(offer.friendAmount)} in your wallet after your first delivery.'
-                : 'Got a code from a friend? You both get money in your Gaia wallet.',
-            helperMaxLines: 2,
-          ),
+  /// One of the three pages of details: how far along, a title, the fields, and the button above the keyboard.
+  Widget _detailsPage(int n, String title, String sub, List<Widget> fields, {required String button, required VoidCallback onDone}) => FormPage(
+        key: ValueKey(n),
+        bottom: StickyBar(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [FormProblem(_error), SizedBox(width: double.infinity, child: _button(button, onDone))]),
         ),
+        children: [
+          if (n == 1) ...[Align(alignment: Alignment.centerLeft, child: _logo()), SizedBox(height: _compact ? 10 : 20)],
+          Semantics(
+            label: 'Step $n of 3',
+            child: Row(children: [
+              for (var i = 1; i <= 3; i++)
+                Expanded(
+                  child: Container(
+                    height: 5,
+                    margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
+                    decoration: BoxDecoration(color: i <= n ? Brand.accent : Brand.line, borderRadius: BorderRadius.circular(3)),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          _title(title, sub),
+          const SizedBox(height: 22),
+          ...fields,
+        ],
+      );
+
+  Widget _nameStep() => AutofillGroup(
+        child: _detailsPage(
+          1,
+          'Create your account',
+          widget.reason ?? 'One account for all your Gaia orders, on any phone.',
+          [
+            _modeTabs(),
+            const SizedBox(height: 22),
+            _field(_name, 'First name', Icons.person_outline, hints: const [AutofillHints.givenName]),
+            _field(_last, 'Last name', Icons.person_outline, hints: const [AutofillHints.familyName], action: TextInputAction.done),
+            Center(child: TextButton(onPressed: _busy ? null : () => _switch(_Mode.signIn), child: const Text('Already have an account? Sign in'))),
+          ],
+          button: 'Continue',
+          onDone: _nameDone,
+        ),
+      );
+
+  Widget _datesStep() {
+    final offer = ref.watch(catalogProvider).catalog?.referral;
+    final empty = _dob == null && _anniversary == null && _code.text.trim().isEmpty;
+    return _detailsPage(
+      2,
+      'Your special days',
+      'So we can wish you. You can leave these empty.',
+      [
+        OptionalDateField(label: 'Date of birth', icon: Icons.cake_outlined, value: _dob, enabled: !_busy, onChanged: (d) => setState(() => _dob = d)),
+        const SizedBox(height: 14),
+        OptionalDateField(
+            label: 'Marriage anniversary', icon: Icons.favorite_outline, value: _anniversary, yearsBack: 5, enabled: !_busy, onChanged: (d) => setState(() => _anniversary = d)),
+        if (offer != null) ...[
+          const SizedBox(height: 26),
+          TextField(
+            controller: _code,
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => setState(() {
+              _codeFrom = null;
+              _error = null;
+            }),
+            decoration: InputDecoration(
+              labelText: 'Referral code (optional)',
+              prefixIcon: const Icon(Icons.card_giftcard_outlined),
+              helperText: _codeFrom != null
+                  ? 'Code from $_codeFrom. You get ${rupees(offer.friendAmount)} in your wallet after your first delivery.'
+                  : 'Got a code from a friend? You both get money in your Gaia wallet.',
+              helperMaxLines: 2,
+            ),
+          ),
+        ],
       ],
-      const SizedBox(height: 20),
-      FormProblem(_error),
-      _button('Continue', _nameDone),
-      const SizedBox(height: 10),
-      Center(child: TextButton(onPressed: _busy ? null : () => _switch(_Mode.signIn), child: const Text('Already have an account? Sign in'))),
-    ]);
+      button: empty ? 'Skip for now' : 'Continue',
+      onDone: _datesDone,
+    );
   }
+
+  Widget _addressStep() => _detailsPage(
+        3,
+        'Where do we deliver?',
+        'Your milk comes to this door.',
+        [
+          AddressFields(draft: _address, enabled: !_busy, onProblem: (m) => _error == m ? null : setState(() => _error = m)),
+          const SizedBox(height: 22),
+          _photoRow(),
+        ],
+        button: 'Continue',
+        onDone: _addressDone,
+      );
 
   Widget _modeTabs() => Container(
         padding: const EdgeInsets.all(4),
