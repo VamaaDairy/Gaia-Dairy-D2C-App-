@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_fields.dart';
 import '../api.dart';
 import '../form_parts.dart';
 import '../store/core.dart';
@@ -189,7 +190,7 @@ class _ChooseSheetState extends ConsumerState<_ChooseSheet> {
   }
 }
 
-/// The address form: house, street, landmark and pincode first, then the pin. The pin never changes what was typed.
+/// Add or change an address (see [AddressFields]).
 class AddressFormScreen extends ConsumerStatefulWidget {
   const AddressFormScreen({super.key, this.address});
   final SavedAddress? address;
@@ -202,56 +203,42 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   static const _labels = ['Home', 'Work', 'Other'];
 
   late final SavedAddress? _was = widget.address;
-  late final _house = TextEditingController(text: _was?.houseNo);
-  // an address from before has only one line of text: it starts in the street field
-  late final _street = TextEditingController(text: _was == null ? '' : (_was.street.isNotEmpty ? _was.street : _cut(_was.address, 120)));
-  late final _landmark = TextEditingController(text: _was?.landmark);
-  late final _pincode = TextEditingController(text: _was?.pincode);
+  late final _draft = AddressDraft(was: _was);
   late String _label = _was == null ? 'Home' : (_labels.contains(_was.label) ? _was.label : 'Other');
-  late PickedLocation? _spot = _was?.lat == null || _was?.lng == null ? null : PickedLocation(lat: _was!.lat!, lng: _was.lng!, address: 'Pinned on the map');
   bool _main = false;
   bool _busy = false;
   String? _error;
 
-  static String _cut(String s, int n) => s.length <= n ? s : s.substring(0, n);
-
   @override
   void dispose() {
-    for (final c in [_house, _street, _landmark, _pincode]) {
-      c.dispose();
-    }
+    _draft.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    final miss = addressProblem(house: _house.text, street: _street.text, pincode: _pincode.text);
+    FocusScope.of(context).unfocus();
+    final miss = _draft.problem;
     if (miss != null) return setState(() => _error = miss);
     final nav = Navigator.of(context);
     setState(() {
       _busy = true;
       _error = null;
     });
-    if (_spot == null) {
-      final p = await autoSpot(ref.read(apiProvider), house: _house.text, street: _street.text, landmark: _landmark.text, pincode: _pincode.text);
-      if (!mounted) return;
-      if (p == null) {
-        return setState(() {
+    if (!await _draft.find(ref.read(apiProvider))) {
+      if (mounted) {
+        setState(() {
           _busy = false;
-          _error = 'We could not find this address on the map. Check the street and pincode, or locate your home on the map.';
+          _error = AddressDraft.noMatch;
         });
       }
-      setState(() => _spot = p);
+      return;
     }
+    if (!mounted) return;
     try {
       final a = await ref.read(addressesProvider.notifier).save({
         // an address named something else before keeps that name
         'label': _label == 'Other' && _was != null && !_labels.contains(_was.label) ? _was.label : _label,
-        'houseNo': _house.text.trim(),
-        'street': _street.text.trim(),
-        'landmark': _landmark.text.trim(),
-        'pincode': _pincode.text.trim(),
-        'lat': _spot!.lat,
-        'lng': _spot!.lng,
+        ..._draft.toJson(),
         'makeDefault': _main,
       }, id: _was?.id);
       nav.pop(a);
@@ -264,75 +251,41 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Widget _field(TextEditingController c, String label, {TextInputType? type, int? max}) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: c,
-          keyboardType: type,
-          maxLength: max,
-          textCapitalization: type == null ? TextCapitalization.words : TextCapitalization.none,
-          textInputAction: TextInputAction.next,
-          onChanged: (_) => _error == null ? null : setState(() => _error = null),
-          decoration: InputDecoration(labelText: label, counterText: ''),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final others = (ref.watch(addressesProvider).list ?? const []).isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: Text(_was == null ? 'Add address' : 'Change address')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
-        Wrap(spacing: 8, children: [for (final l in _labels) PillChoice(label: l, selected: _label == l, onTap: () => setState(() => _label = l))]),
-        const SizedBox(height: 18),
-        _field(_house, 'Flat / house no.', max: 60),
-        _field(_street, 'Street, society or colony', max: 120),
-        _field(_landmark, 'Landmark (optional)', max: 80),
-        _field(_pincode, 'Pincode', type: TextInputType.number, max: 6),
-        const Text('We deliver only in Raipur, Chhattisgarh.', style: TextStyle(color: Brand.muted, fontSize: 13)),
-        const SizedBox(height: 22),
-        SpotPicker(
-          spot: _spot,
-          enabled: !_busy,
-          onProblem: (m) => setState(() => _error = m),
-          onPicked: (p) => setState(() {
-            _spot = p;
-            _error = null;
-            if (_pincode.text.trim().isEmpty && p.pincode != null && isRaipurPincode(p.pincode!)) _pincode.text = p.pincode!;
-          }),
-        ),
-        if (others && !(_was?.isMain ?? false)) ...[
-          const SizedBox(height: 12),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _main,
-            activeTrackColor: Brand.accent,
-            onChanged: (v) => setState(() => _main = v),
-            title: const Text('Make this my main address', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ]),
-      bottomNavigationBar: StickyBar(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          FormProblem(_error),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _busy ? null : _save,
-              child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : const Text('Save address'),
+      body: FormPage(
+        // in the page, not a bottom bar: the keyboard would cover that
+        bottom: StickyBar(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            FormProblem(_error),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _busy ? null : _save,
+                child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)) : const Text('Save address'),
+              ),
             ),
-          ),
-        ]),
+          ]),
+        ),
+        children: [
+          Wrap(spacing: 8, children: [for (final l in _labels) PillChoice(label: l, selected: _label == l, onTap: () => setState(() => _label = l))]),
+          const SizedBox(height: 18),
+          AddressFields(draft: _draft, enabled: !_busy, onProblem: (m) => _error == m ? null : setState(() => _error = m)),
+          if (others && !(_was?.isMain ?? false)) ...[
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _main,
+              activeTrackColor: Brand.accent,
+              onChanged: (v) => setState(() => _main = v),
+              title: const Text('Make this my main address', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ],
       ),
     );
   }
-}
-
-/// What is still missing in an address form, in the order it is asked; null when it can be saved.
-/// The pin is not asked for: one is found when the form is saved (see [autoSpot]).
-String? addressProblem({required String house, required String street, required String pincode}) {
-  if (house.trim().isEmpty) return 'Enter your flat or house number.';
-  if (street.trim().length < 3) return 'Enter your street, society or colony.';
-  if (!isRaipurPincode(pincode)) return 'Enter a Raipur pincode (4920xx). We deliver only in Raipur.';
-  return null;
 }

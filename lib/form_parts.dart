@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
 import 'models.dart';
-import 'screens/address_picker_screen.dart';
-import 'store/core.dart';
 import 'subscription_widgets.dart';
 import 'theme.dart';
 
 /// The phone's current location, named by the map; or why it could not be had.
 Future<({PickedLocation? spot, String? problem})> phoneSpot(Api api) async {
   try {
-    if (!await Geolocator.isLocationServiceEnabled()) return (spot: null, problem: 'Turn on the phone\'s location (GPS), or locate your home on the map.');
+    if (!await Geolocator.isLocationServiceEnabled()) return (spot: null, problem: 'Turn on the phone\'s location (GPS), or type your address.');
     var perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
     if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-      return (spot: null, problem: 'Allow location for Gaia, or locate your home on the map.');
+      return (spot: null, problem: 'Allow location for Gaia, or type your address.');
     }
     final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
     PickedLocation? named;
@@ -26,93 +23,53 @@ Future<({PickedLocation? spot, String? problem})> phoneSpot(Api api) async {
     // the pin is where the phone is; the map only gives it a name
     return (spot: PickedLocation(lat: p.latitude, lng: p.longitude, address: named?.address ?? 'Your current location', pincode: named?.pincode), problem: null);
   } catch (_) {
-    return (spot: null, problem: 'Could not get your location. Locate your home on the map instead.');
+    return (spot: null, problem: 'Could not get your location. Type your address instead.');
   }
 }
 
-/// A pin for an address form saved without one, so the map is never a must: the typed address is looked up on the
-/// map and the closest match is used (one with the same pincode first). Null when nothing is found.
-Future<PickedLocation?> autoSpot(Api api, {required String house, required String street, required String landmark, required String pincode}) async {
+/// Words in an address that say nothing about which place it is.
+const _plainWords = {'vihar', 'park', 'para', 'gali', 'marg', 'main', 'city', 'garden', 'enclave', 'complex', 'apartment', 'apartments', 'residency', 'heights', 'nagar', 'colony', 'road', 'street', 'society', 'lane', 'ward', 'sector', 'phase', 'near', 'opposite', 'behind', 'chowk', 'raipur', 'chhattisgarh', 'india', 'house', 'flat', 'block'};
+
+String _squash(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+/// How well [p] is the typed [street]: 0 not at all, 1 a naming word matches, 2 all of them do. It has to share a word that names a place, spaces and capitals aside
+/// ("Shankarnagar" is "Shankar Nagar"), so an unknown street is not pinned somewhere else in the city.
+int streetMatch(PlaceSuggestion p, String street) {
+  final found = _squash('${p.title} ${p.address}');
+  final words = street.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3 && !_plainWords.contains(w) && !RegExp(r'^\d+$').hasMatch(w)).toList();
+  if (words.isEmpty) return _squash(street).length >= 3 && found.contains(_squash(street)) ? 2 : 0;
+  final hits = words.where(found.contains).length;
+  return hits == 0 ? 0 : (hits == words.length ? 2 : 1);
+}
+
+/// The pin for a typed address, so the map is never a must: it is looked up and the closest match is used (the
+/// whole name first, then the same pincode). Null when nothing that matches the street is found.
+Future<PickedLocation?> autoSpot(Api api, {required String street, required String landmark, required String pincode}) async {
   const raipur = GeoPoint(21.2514, 81.6296);
   final pin = pincode.trim();
-  final parts = [house, street, landmark, pin].map((e) => e.trim()).where((e) => e.isNotEmpty);
-  // the whole address first, then without the house number and landmark (the map rarely knows those)
-  for (final q in ['${parts.join(', ')}, Raipur', '${street.trim()}, $pin, Raipur', '${street.trim()}, Raipur']) {
+  // with the landmark and pincode first, then without (the map rarely knows a landmark)
+  final asks = {
+    [street, landmark, pin, 'Raipur'].map((e) => e.trim()).where((e) => e.isNotEmpty).join(', '),
+    [street, pin, 'Raipur'].map((e) => e.trim()).where((e) => e.isNotEmpty).join(', '),
+    '${street.trim()}, Raipur',
+  };
+  for (final q in asks) {
     try {
-      final s = await api.searchPlaces(q, near: raipur);
-      if (s.isEmpty) continue;
-      final best = s.firstWhere((p) => pin.isNotEmpty && p.address.contains(pin), orElse: () => s.first);
+      PlaceSuggestion? best;
+      var top = 0;
+      for (final p in await api.searchPlaces(q, near: raipur)) {
+        final m = streetMatch(p, street);
+        final score = m == 0 ? 0 : m * 2 + (pin.isNotEmpty && p.address.contains(pin) ? 1 : 0);
+        if (score > top) {
+          top = score;
+          best = p;
+        }
+      }
+      if (best == null) continue;
       return PickedLocation(lat: best.lat, lng: best.lng, address: best.address.isNotEmpty ? best.address : best.title, pincode: pin.isEmpty ? null : pin);
     } catch (_) {}
   }
   return null;
-}
-
-/// "Your location": the phone's current location, or a pin on the map. Used at sign-up and for saved addresses.
-class SpotPicker extends ConsumerStatefulWidget {
-  const SpotPicker({super.key, required this.spot, required this.onPicked, required this.onProblem, this.enabled = true});
-  final PickedLocation? spot;
-  final ValueChanged<PickedLocation> onPicked;
-
-  /// Why the current location could not be used, to show with the form's other messages.
-  final ValueChanged<String?> onProblem;
-  final bool enabled;
-
-  @override
-  ConsumerState<SpotPicker> createState() => _SpotPickerState();
-}
-
-class _SpotPickerState extends ConsumerState<SpotPicker> {
-  bool _locating = false;
-
-  /// The pin from the phone's GPS, without opening the map.
-  Future<void> _current() async {
-    setState(() => _locating = true);
-    widget.onProblem(null);
-    final r = await phoneSpot(ref.read(apiProvider));
-    if (!mounted) return;
-    setState(() => _locating = false);
-    if (r.spot != null) widget.onPicked(r.spot!);
-    if (r.problem != null) widget.onProblem(r.problem);
-  }
-
-  Future<void> _onMap() async {
-    final p = await Navigator.of(context).push<PickedLocation>(MaterialPageRoute(builder: (_) => AddressPickerScreen(initial: widget.spot)));
-    if (p != null && mounted) widget.onPicked(p);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final spot = widget.spot, off = !widget.enabled || _locating;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Your location', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 4),
-      const Text('Found from your address when you save. To be exact, locate your home on the map.', style: TextStyle(color: Brand.muted, fontSize: 13.5)),
-      const SizedBox(height: 12),
-      if (spot != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.check_circle_rounded, color: Brand.veg, size: 20),
-            const SizedBox(width: 8),
-            Expanded(child: Text(spot.address, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35))),
-          ]),
-        ),
-      Row(children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: off ? null : _current,
-            icon: _locating ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.my_location_rounded, size: 18),
-            label: const Text('Current location'),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(onPressed: off ? null : _onMap, icon: const Icon(Icons.map_outlined, size: 18), label: const Text('Locate on map')),
-        ),
-      ]),
-    ]);
-  }
 }
 
 /// A past date that may be left empty (date of birth, marriage anniversary).
