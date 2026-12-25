@@ -126,6 +126,8 @@ class _GalleryState extends ConsumerState<_Gallery> {
             child: photos.isEmpty
                 ? Hero(tag: 'p-${p.sku}', child: ProductImage(url: null, radius: 0, size: double.infinity))
                 : PageView.builder(
+                    // gets the next photo ready while this one is looked at, so a swipe does not wait for the download
+                    allowImplicitScrolling: true,
                     itemCount: photos.length,
                     onPageChanged: (i) => setState(() => _page = i),
                     itemBuilder: (_, i) {
@@ -135,7 +137,8 @@ class _GalleryState extends ConsumerState<_Gallery> {
                             Positioned.fill(child: OutOfStockPhoto(available: p.available, big: true, child: ProductImage(url: photos[i], radius: 0, fit: BoxFit.contain))),
                             Positioned(top: 4, left: 0, child: OfferRibbon(product: p, big: true)),
                           ]));
-                      return i == 0 ? Hero(tag: 'p-${p.sku}', child: img) : img;
+                      // it flies back to the list only when it is the photo on screen
+                      return i == 0 ? HeroMode(enabled: _page == 0, child: Hero(tag: 'p-${p.sku}', child: img)) : img;
                     },
                   ),
           ),
