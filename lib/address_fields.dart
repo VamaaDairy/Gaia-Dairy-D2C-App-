@@ -13,7 +13,8 @@ import 'store/map.dart';
 import 'theme.dart';
 
 /// Where an address's pin came from. One found from the typed text follows the text; a match the customer chose (or a
-/// saved pin) holds until the street changes; one they set (current location, or the map) stays where they put it.
+/// saved pin) holds until the street changes; one they set (current location, or the map) until the street names
+/// another place.
 enum PinFrom { typed, chosen, phone, map, saved }
 
 /// An address being filled in, at sign-up or under Saved addresses: the text, and the pin that goes with it.
@@ -42,7 +43,11 @@ class AddressDraft extends ChangeNotifier {
   /// The typed address was looked up and nothing matched.
   bool notFound = false;
 
+  /// The customer said the pin is right (see [unsure]).
+  bool _confirmed = false;
+
   String _street = '', _pincode = '';
+  String _placedStreet = ''; // the street when the pin was set
   String? _autoStreet, _autoPincode; // what we filled in ourselves, so it may be replaced
   int _ask = 0;
   bool _gone = false;
@@ -57,6 +62,22 @@ class AddressDraft extends ChangeNotifier {
     return null;
   }
 
+  /// The street is written like the pin's own address. True too when either names no place, so nothing says otherwise.
+  bool get _streetFitsPin {
+    final at = spot!.address;
+    if (streetOf(at).isEmpty || !namesPlace(street.text)) return true;
+    return streetMatch(PlaceSuggestion(title: '', address: at, lat: spot!.lat, lng: spot!.lng), street.text) > 0;
+  }
+
+  /// The pin may not be the customer's door, so they are asked before it is used: it was only guessed from the typed
+  /// text, or it is the phone's location while the street names another place.
+  bool get unsure => spot != null && !_confirmed && (from == PinFrom.typed || (from == PinFrom.phone && !_streetFitsPin));
+
+  void confirm() {
+    _confirmed = true;
+    notifyListeners();
+  }
+
   /// The street or pincode was typed: a pin that came from the old text no longer holds.
   /// True when something really changed (a moved cursor is not a change).
   bool typed() {
@@ -64,6 +85,7 @@ class AddressDraft extends ChangeNotifier {
     final newStreet = street.text != _street;
     _street = street.text;
     _pincode = pincode.text;
+    if (newStreet) _confirmed = false;
     if (from == PinFrom.typed || (newStreet && (from == PinFrom.chosen || from == PinFrom.saved))) {
       spot = null;
       from = null;
@@ -79,19 +101,25 @@ class AddressDraft extends ChangeNotifier {
   void place(PickedLocation p, PinFrom by, {bool replaceStreet = false}) {
     spot = p;
     from = by;
+    _confirmed = false;
     _ask++;
     finding = false;
     notFound = false;
     final s = _cut(streetOf(p.address)), pin = p.pincode ?? pincodeIn(p.address);
     if (s.length >= 3 && (replaceStreet || street.text.trim().isEmpty || street.text == _autoStreet)) street.text = _autoStreet = s;
     if (pin != null && isRaipurPincode(pin) && (pincode.text.trim().isEmpty || pincode.text == _autoPincode)) pincode.text = _autoPincode = pin;
-    _street = street.text;
+    _street = _placedStreet = street.text;
     _pincode = pincode.text;
     notifyListeners();
   }
 
-  /// Finds the typed address on the map when there is no pin yet. True when there is one.
+  /// Finds the typed address on the map when there is no pin yet, or when the street was changed to another place than
+  /// the pin's. True when there is a pin; it may still have to be confirmed ([unsure]).
   Future<bool> find(Api api) async {
+    if ((from == PinFrom.phone || from == PinFrom.map) && street.text != _placedStreet && !_confirmed && !_streetFitsPin) {
+      spot = null;
+      from = null;
+    }
     if (spot != null) return true;
     if (street.text.trim().length < 3) return false;
     final ask = ++_ask;
@@ -105,6 +133,7 @@ class AddressDraft extends ChangeNotifier {
     if (p != null) {
       spot = p;
       from = PinFrom.typed;
+      _confirmed = false;
     }
     notifyListeners();
     return p != null;
@@ -119,6 +148,7 @@ class AddressDraft extends ChangeNotifier {
         'lng': spot?.lng,
       };
 
+  static const askPlace = 'Check the pin on the map: tap “Yes, this is right”, or move the pin to your door.';
   static const noMatch = 'We could not find this address. Pick one from the list, use your current location, or locate it on the map.';
 
   @override
@@ -131,16 +161,14 @@ class AddressDraft extends ChangeNotifier {
   }
 }
 
-/// A Raipur-style pincode inside an address, or null.
-String? pincodeIn(String address) => RegExp(r'\b[1-9]\d{5}\b').firstMatch(address)?.group(0);
-
 /// The street part of a map address: "MiG 51, Shankar Nagar, Raipur, Chhattisgarh, 492004, India" -> "MiG 51, Shankar Nagar".
 String streetOf(String address) {
+  if (address.startsWith('Pinned location')) return ''; // only its coordinates are known
   final seen = <String>{};
   return address
       .split(',')
       .map((e) => e.replaceAll(RegExp(r'\b[1-9]\d{5}\b'), '').trim())
-      .where((e) => e.isNotEmpty && !const {'raipur', 'chhattisgarh', 'india', 'your current location'}.contains(e.toLowerCase()) && !e.startsWith('Pinned location') && seen.add(e.toLowerCase()))
+      .where((e) => e.isNotEmpty && !const {'raipur', 'chhattisgarh', 'india', 'your current location'}.contains(e.toLowerCase()) && seen.add(e.toLowerCase()))
       .join(', ');
 }
 
@@ -322,7 +350,16 @@ class _AddressFieldsState extends ConsumerState<AddressFields> {
       const SizedBox(height: 12),
       _field(_d.pincode, 'Pincode', Icons.pin_drop_outlined,
           onChanged: _typedPincode, type: TextInputType.number, max: 6, helper: 'We deliver only in Raipur, Chhattisgarh.', hints: const [AutofillHints.postalCode]),
-      _Found(draft: _d, onAdjust: off ? null : _onMap),
+      _Found(
+        draft: _d,
+        onAdjust: off ? null : _onMap,
+        onRight: off
+            ? null
+            : () {
+                widget.onProblem(null);
+                _d.confirm();
+              },
+      ),
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
@@ -340,11 +377,11 @@ class _AddressFieldsState extends ConsumerState<AddressFields> {
   }
 }
 
-/// What the map made of the address: looking, found (named, with a small map), or not found.
+/// What the map made of the address: looking, found (named, with a small map; asked about when it may be wrong), or not found.
 class _Found extends StatelessWidget {
-  const _Found({required this.draft, required this.onAdjust});
+  const _Found({required this.draft, required this.onAdjust, required this.onRight});
   final AddressDraft draft;
-  final VoidCallback? onAdjust;
+  final VoidCallback? onAdjust, onRight;
 
   @override
   Widget build(BuildContext context) {
@@ -371,35 +408,46 @@ class _Found extends StatelessWidget {
             )
           : const SizedBox.shrink();
     }
+    final unsure = draft.unsure;
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.check_circle_rounded, color: Brand.veg, size: 20),
+          Icon(unsure ? Icons.help_rounded : Icons.check_circle_rounded, color: unsure ? Brand.warn : Brand.veg, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
-                switch (draft.from) {
-                  PinFrom.phone => 'Your current location',
-                  PinFrom.map => 'Set on the map',
-                  PinFrom.saved => 'Saved location',
-                  PinFrom.typed => 'Closest match on the map',
-                  _ => 'Found on the map',
-                },
-                style: const TextStyle(fontWeight: FontWeight.w800, color: Brand.veg),
+                unsure
+                    ? 'Is this the right place?'
+                    : switch (draft.from) {
+                        PinFrom.phone => 'Your current location',
+                        PinFrom.map => 'Set on the map',
+                        PinFrom.saved => 'Saved location',
+                        PinFrom.typed => 'Closest match on the map',
+                        _ => 'Found on the map',
+                      },
+                style: TextStyle(fontWeight: FontWeight.w800, color: unsure ? Brand.warn : Brand.veg),
               ),
               const SizedBox(height: 2),
               Text(spot.address, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.35)),
-              if (draft.from == PinFrom.typed)
+              if (unsure)
                 const Padding(
                   padding: EdgeInsets.only(top: 2),
-                  child: Text('Not the right place? Move the pin on the map.', style: TextStyle(color: Brand.muted, fontSize: 13)),
+                  child: Text('We deliver to the pin. If it is not at your door, move it on the map.', style: TextStyle(color: Brand.muted, fontSize: 13)),
                 ),
             ]),
           ),
         ]),
         _MiniMap(spot: spot, onTap: onAdjust),
+        if (unsure)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(onPressed: onRight, icon: const Icon(Icons.check_rounded, size: 20), label: const Text('Yes, this is right')),
+            ),
+          ),
       ]),
     );
   }

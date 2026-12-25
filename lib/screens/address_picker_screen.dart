@@ -32,6 +32,13 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
   bool _searching = false;
   String? _note;
 
+  /// Counts what the customer does to choose the place. A GPS answer asked for before the latest one is dropped, so it
+  /// never moves the pin off the place they chose meanwhile.
+  int _choice = 0;
+
+  /// Counts the address lookups: only the latest one's answer is used.
+  int _ask = 0;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +59,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
   }
 
   Future<void> _useCurrent({bool silent = false}) async {
+    final choice = silent ? _choice : ++_choice;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         if (!silent) setState(() => _note = 'Turn on the phone\'s location (GPS) to use your current location.');
@@ -64,16 +72,17 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
         return;
       }
       final p = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-      if (!mounted) return;
+      if (!mounted || choice != _choice) return;
       setState(() => _note = null);
       await _moveTo(p.latitude, p.longitude);
       await _resolve(p.latitude, p.longitude);
     } catch (_) {
-      if (!silent && mounted) setState(() => _note = 'Could not get your location. Search for your address instead.');
+      if (!silent && mounted && choice == _choice) setState(() => _note = 'Could not get your location. Search for your address instead.');
     }
   }
 
   Future<void> _resolve(double lat, double lng) async {
+    final ask = ++_ask;
     setState(() => _resolving = true);
     PickedLocation? r;
     try {
@@ -81,7 +90,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
     } catch (_) {
       r = null;
     }
-    if (!mounted) return;
+    if (!mounted || ask != _ask) return;
     setState(() {
       _resolving = false;
       _picked = r ?? PickedLocation(lat: lat, lng: lng, address: 'Pinned location (${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)})');
@@ -89,6 +98,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
   }
 
   void _onCameraIdle() {
+    if (_picked == null && _choice == 0) return; // the city the map opens on is not a place anyone chose
     final t = _map?.cameraPosition?.target;
     if (t != null) _resolve(t.latitude, t.longitude);
   }
@@ -118,12 +128,23 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
   }
 
   Future<void> _pick(PlaceSuggestion s) async {
+    _choice++;
     FocusScope.of(context).unfocus();
     _search.clear();
-    setState(() => _suggestions = []);
+    setState(() {
+      _suggestions = [];
+      _note = null;
+      _picked = PickedLocation(lat: s.lat, lng: s.lng, address: s.address.isEmpty ? s.title : s.address);
+    });
+    final named = _resolve(s.lat, s.lng);
     await _moveTo(s.lat, s.lng);
-    setState(() => _picked = PickedLocation(lat: s.lat, lng: s.lng, address: s.address.isEmpty ? s.title : s.address));
-    _resolve(s.lat, s.lng);
+    await named;
+  }
+
+  void _confirm() {
+    // still sliding: the pin is not where it will stop. The map's stop looks the place up, and Confirm is back
+    if (_map?.isCameraMoving ?? false) return setState(() => _resolving = true);
+    Navigator.of(context).pop(_picked);
   }
 
   @override
@@ -144,15 +165,18 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
                         ? const CircularProgressIndicator()
                         : const Padding(padding: EdgeInsets.all(32), child: Text('The map is not available right now.', style: TextStyle(color: Brand.muted))),
                   )
-                : MapLibreMap(
-                    styleString: map.styleUrl,
-                    initialCameraPosition: CameraPosition(target: start, zoom: widget.initial == null ? 12 : 16),
-                    trackCameraPosition: true,
-                    compassEnabled: true,
-                    rotateGesturesEnabled: true,
-                    tiltGesturesEnabled: false,
-                    onMapCreated: (c) => _map = c,
-                    onCameraIdle: _onCameraIdle,
+                : Listener(
+                    onPointerDown: (_) => _choice++,
+                    child: MapLibreMap(
+                      styleString: map.styleUrl,
+                      initialCameraPosition: CameraPosition(target: start, zoom: widget.initial == null ? 12 : 16),
+                      trackCameraPosition: true,
+                      compassEnabled: true,
+                      rotateGesturesEnabled: true,
+                      tiltGesturesEnabled: false,
+                      onMapCreated: (c) => _map = c,
+                      onCameraIdle: _onCameraIdle,
+                    ),
                   ),
           ),
           // the pin stays in the middle; the map moves under it
@@ -214,20 +238,23 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
                   margin: const EdgeInsets.only(top: 8),
                   constraints: const BoxConstraints(maxHeight: 300),
                   decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(Brand.radius), boxShadow: Brand.lift),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    itemCount: _suggestions.length,
-                    separatorBuilder: (_, __) => const Padding(padding: EdgeInsets.only(left: 64), child: Divider()),
-                    itemBuilder: (_, i) {
-                      final sg = _suggestions[i];
-                      return ListTile(
-                        leading: const IconTile(Icons.place_outlined, size: 38),
-                        title: Text(sg.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                        subtitle: Text(sg.address, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 12.5)),
-                        onTap: () => _pick(sg),
-                      );
-                    },
+                  child: Material(
+                    type: MaterialType.transparency, // so a tap on a row shows
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: _suggestions.length,
+                      separatorBuilder: (_, __) => const Padding(padding: EdgeInsets.only(left: 64), child: Divider()),
+                      itemBuilder: (_, i) {
+                        final sg = _suggestions[i];
+                        return ListTile(
+                          leading: const IconTile(Icons.place_outlined, size: 38),
+                          title: Text(sg.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                          subtitle: Text(sg.address, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Brand.muted, fontSize: 12.5)),
+                          onTap: () => _pick(sg),
+                        );
+                      },
+                    ),
                   ),
                 ),
             ]),
@@ -291,7 +318,7 @@ class _AddressPickerScreenState extends ConsumerState<AddressPickerScreen> {
             ),
             const SizedBox(height: 14),
             FilledButton(
-              onPressed: _picked == null || _resolving ? null : () => Navigator.of(context).pop(_picked),
+              onPressed: _picked == null || _resolving ? null : _confirm,
               child: const Text('Confirm location'),
             ),
           ],
