@@ -127,7 +127,12 @@ void main() {
     await save('flat or house number');
     await t.enterText(find.widgetWithText(TextField, 'Flat / house no.'), '4');
     expect(_sent.containsKey('POST /customer/addresses'), isFalse);
-    // no map: the typed address is looked up, and saved with the match's pin
+    // no map: the typed address is looked up, and saved with the match's pin once the customer says it is right
+    await save('Check the pin on the map');
+    expect(_sent.containsKey('POST /customer/addresses'), isFalse);
+    await t.ensureVisible(find.text('Yes, this is right'));
+    await t.tap(find.text('Yes, this is right'));
+    await t.pump();
     await t.tap(find.text('Save address'));
     await _settle(t);
     expect(_sent['POST /customer/addresses']?['lat'], 21.24);

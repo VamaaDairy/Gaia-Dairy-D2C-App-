@@ -178,8 +178,9 @@ class _CustomerLoginScreenState extends ConsumerState<CustomerLoginScreen> {
     setState(() {
       _busy = false;
       if (!found) _error = AddressDraft.noMatch;
+      if (_address.unsure) _error = AddressDraft.askPlace;
     });
-    if (!found) return;
+    if (!found || _address.unsure) return;
     // the number was already typed on the sign-in screen before "Create account" was tapped: don't ask for it twice
     if (RegExp(r'^[6-9]\d{9}$').hasMatch(_digits)) return _mobileDone();
     _go(_Step.mobile);

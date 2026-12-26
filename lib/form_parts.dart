@@ -27,23 +27,33 @@ Future<({PickedLocation? spot, String? problem})> phoneSpot(Api api) async {
   }
 }
 
+/// A Raipur-style pincode inside an address, or null.
+String? pincodeIn(String address) => RegExp(r'\b[1-9]\d{5}\b').firstMatch(address)?.group(0);
+
 /// Words in an address that say nothing about which place it is.
 const _plainWords = {'vihar', 'park', 'para', 'gali', 'marg', 'main', 'city', 'garden', 'enclave', 'complex', 'apartment', 'apartments', 'residency', 'heights', 'nagar', 'colony', 'road', 'street', 'society', 'lane', 'ward', 'sector', 'phase', 'near', 'opposite', 'behind', 'chowk', 'raipur', 'chhattisgarh', 'india', 'house', 'flat', 'block'};
 
 String _squash(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+/// The words of a typed street that name a place.
+Iterable<String> _naming(String street) =>
+    street.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3 && !_plainWords.contains(w) && !RegExp(r'^\d+$').hasMatch(w));
+
+/// Whether [street] names a place at all ("Lane 4" does not).
+bool namesPlace(String street) => _naming(street).isNotEmpty;
+
 /// How well [p] is the typed [street]: 0 not at all, 1 a naming word matches, 2 all of them do. It has to share a word that names a place, spaces and capitals aside
 /// ("Shankarnagar" is "Shankar Nagar"), so an unknown street is not pinned somewhere else in the city.
 int streetMatch(PlaceSuggestion p, String street) {
   final found = _squash('${p.title} ${p.address}');
-  final words = street.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3 && !_plainWords.contains(w) && !RegExp(r'^\d+$').hasMatch(w)).toList();
+  final words = _naming(street).toList();
   if (words.isEmpty) return _squash(street).length >= 3 && found.contains(_squash(street)) ? 2 : 0;
   final hits = words.where(found.contains).length;
   return hits == 0 ? 0 : (hits == words.length ? 2 : 1);
 }
 
-/// The pin for a typed address, so the map is never a must: it is looked up and the closest match is used (the
-/// whole name first, then the same pincode). Null when nothing that matches the street is found.
+/// The pin for a typed address, so the map is never a must: it is looked up and the closest match is used. It has to
+/// have the street's whole name and no other pincode; one that names the same pincode comes first. Null when there is none.
 Future<PickedLocation?> autoSpot(Api api, {required String street, required String landmark, required String pincode}) async {
   const raipur = GeoPoint(21.2514, 81.6296);
   final pin = pincode.trim();
@@ -58,8 +68,9 @@ Future<PickedLocation?> autoSpot(Api api, {required String street, required Stri
       PlaceSuggestion? best;
       var top = 0;
       for (final p in await api.searchPlaces(q, near: raipur)) {
-        final m = streetMatch(p, street);
-        final score = m == 0 ? 0 : m * 2 + (pin.isNotEmpty && p.address.contains(pin) ? 1 : 0);
+        final itsPin = pincodeIn(p.address);
+        if (streetMatch(p, street) < 2 || (itsPin != null && (pin.isEmpty ? !isRaipurPincode(itsPin) : itsPin != pin))) continue;
+        final score = itsPin != null && itsPin == pin ? 2 : 1;
         if (score > top) {
           top = score;
           best = p;

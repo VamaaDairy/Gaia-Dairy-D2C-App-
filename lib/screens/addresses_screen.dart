@@ -224,16 +224,14 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
       _busy = true;
       _error = null;
     });
-    if (!await _draft.find(ref.read(apiProvider))) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = AddressDraft.noMatch;
-        });
-      }
-      return;
-    }
+    final found = await _draft.find(ref.read(apiProvider));
     if (!mounted) return;
+    if (!found || _draft.unsure) {
+      return setState(() {
+        _busy = false;
+        _error = found ? AddressDraft.askPlace : AddressDraft.noMatch;
+      });
+    }
     try {
       final a = await ref.read(addressesProvider.notifier).save({
         // an address named something else before keeps that name
