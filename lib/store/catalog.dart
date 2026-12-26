@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../models.dart';
+import 'account.dart';
 import 'core.dart';
 
 /// The menu and the home banners.
@@ -76,8 +78,26 @@ class CatalogStore extends Notifier<CatalogData> {
 
   bool _busy = false;
 
+  /// Asked to load again while loading: done as soon as this one ends.
+  bool _again = false;
+
+  String? get _token => ref.read(accountProvider.notifier).token;
+
+  /// The menu's prices belong to whoever is signed in. Signing in fetches theirs; signing out also takes the menu
+  /// they saw off the phone, so the next person never sees it.
+  void _accountChanged(bool? was, bool now) {
+    if (was == true && !now) {
+      ref.read(prefsProvider)
+        ..remove(_menuKey)
+        ..remove(_menuTagKey);
+      state = CatalogData(banners: state.banners, offers: state.offers);
+    }
+    load(force: true);
+  }
+
   @override
   CatalogData build() {
+    ref.listen(accountProvider.select((a) => a.signedIn), _accountChanged);
     // restore what the phone had last time, synchronously: the menu is on screen immediately
     final prefs = ref.read(prefsProvider);
     Catalog? catalog;
@@ -103,17 +123,28 @@ class CatalogStore extends Notifier<CatalogData> {
   /// Brings the menu up to date. Does nothing while it is fresh, unless [force] (pull to refresh).
   Future<void> load({bool force = false}) async {
     await Future<void>.delayed(Duration.zero); // never change state in the middle of a build
-    if (_busy || (!force && _fresh && state.catalog != null)) return;
+    if (!ref.mounted) return;
+    if (_busy) {
+      _again = _again || force;
+      return;
+    }
+    if (!force && _fresh && state.catalog != null) return;
     _busy = true;
     final firstTime = state.catalog == null;
     if (firstTime) state = state.copyWith(loading: true, error: null);
     final api = ref.read(apiProvider);
     final prefs = ref.read(prefsProvider);
+    final token = _token;
     try {
       // both at once; banners are extra, so their failure never blocks the menu
       final bannersCall = api.fetchFresh('/banners', etag: state.banners.isEmpty ? null : prefs.getString(_bannersTagKey)).then<Object?>((v) => v, onError: (_) => null);
       final offersCall = api.fetchFresh('/offers', etag: state.offers.isEmpty ? null : prefs.getString(_offersTagKey)).then<Object?>((v) => v, onError: (_) => null);
-      final menu = await api.fetchFresh('/catalog?all=1', etag: firstTime ? null : prefs.getString(_menuTagKey));
+      final menu = await api.fetchFresh('/catalog?all=1', etag: firstTime ? null : prefs.getString(_menuTagKey), token: token);
+      // signed in or out meanwhile: these prices are not this person's
+      if (_token != token) {
+        _again = true;
+        return;
+      }
       var next = state;
       if (!menu.unchanged && menu.raw != null) {
         next = next.copyWith(catalog: Catalog.fromJson(jsonDecode(menu.raw!) as Map<String, dynamic>));
@@ -136,6 +167,10 @@ class CatalogStore extends Notifier<CatalogData> {
           if (o.etag != null) await prefs.setString(_offersTagKey, o.etag!);
         } catch (_) {}
       }
+      if (_token != token) {
+        _again = true;
+        return;
+      }
       state = next.copyWith(loading: false, error: null, fetchedAt: DateTime.now());
     } on ApiException catch (e) {
       // with a saved menu on screen, a failed refresh is not worth an error page
@@ -144,6 +179,10 @@ class CatalogStore extends Notifier<CatalogData> {
       state = state.copyWith(loading: false, error: state.catalog == null ? 'Something went wrong. Please try again.' : null);
     } finally {
       _busy = false;
+      if (_again) {
+        _again = false;
+        unawaited(load(force: true));
+      }
     }
   }
 }
