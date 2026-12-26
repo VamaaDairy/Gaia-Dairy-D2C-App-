@@ -127,6 +127,16 @@ class Api {
   Future<Order> rateDelivery(String accessKey, int stars, String note) async =>
       Order.fromJson(await _send(() => _http.post(_u('/orders/$accessKey/rating'), headers: _json, body: jsonEncode({'stars': stars, 'note': note}))));
 
+  /// A tip for the delivery partner, paid online only: opens the Easebuzz checkout, and [checkTip] says whether it was paid.
+  Future<({String accessKey, String mode})> tip(String token, String accessKey, int amount) async {
+    final j = await _send(() => _http.post(_u('/orders/$accessKey/tip'), headers: _bearer(token), body: jsonEncode({'amount': amount})));
+    return (accessKey: j['accessKey'] as String, mode: (j['mode'] as String?) ?? 'production');
+  }
+
+  /// The order, after the server asked Easebuzz how the tip went (never trusting the phone).
+  Future<Order> checkTip(String token, String accessKey) async =>
+      Order.fromJson((await _send(() => _http.post(_u('/orders/$accessKey/tip/check'), headers: _bearer(token))))['order'] as Map<String, dynamic>);
+
   Future<List<Order>> orders(List<String> accessKeys) async {
     if (accessKeys.isEmpty) return [];
     final j = await _send(() => _http.post(_u('/orders/lookup'), headers: _json, body: jsonEncode({'keys': accessKeys})));

@@ -244,6 +244,22 @@ class AccountStore extends Notifier<Account> {
     return fresh;
   }
 
+  /// A tip of [amount] rupees for the delivery partner, paid in the Easebuzz checkout. The order that comes back has the
+  /// tip when it was paid. Throws [ApiException].
+  Future<Order> tip(Order o, int amount) async {
+    final t = _token;
+    if (t == null) throw ApiException('Please sign in again.');
+    final pay = await _api.tip(t, o.accessKey, amount);
+    final said = await ref.read(checkoutProvider)(pay.accessKey, pay.mode);
+    var fresh = await _api.checkTip(t, o.accessKey);
+    for (var i = 0; i < 3 && fresh.tip == null && (said ?? '').contains('success'); i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      fresh = await _api.checkTip(t, o.accessKey);
+    }
+    _put(fresh);
+    return fresh;
+  }
+
   void _put(Order fresh) => state = state.copyWith(orders: [for (final x in state.orders) x.accessKey == fresh.accessKey ? fresh : x]);
 
   /// One order, fresh from the backend (for the status screen).

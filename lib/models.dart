@@ -170,6 +170,8 @@ class Order {
     this.billDay,
     this.riderRating,
     this.riderRatingNote,
+    this.tip,
+    this.tipAmounts = const [],
     required this.name,
     required this.phone,
     required this.address,
@@ -217,6 +219,11 @@ class Order {
   /// The stars (1-5) and note the customer gave the delivery partner, once they have.
   final int? riderRating;
   final String? riderRatingNote;
+
+  /// The tip given to the delivery partner; apart from [total]. [tipAmounts] is what to offer while one can be given,
+  /// empty when not (no delivery partner yet, given already, or long delivered).
+  final double? tip;
+  final List<int> tipAmounts;
   final String name;
   final String phone;
   final String address;
@@ -246,6 +253,8 @@ class Order {
         billDay: j['billDay'] is String ? DateTime.tryParse(j['billDay'] as String) : null,
         riderRating: (j['riderRating'] as num?)?.toInt(),
         riderRatingNote: j['riderRatingNote'] as String?,
+        tip: (j['tip'] as num?)?.toDouble(),
+        tipAmounts: [for (final a in (j['tipAmounts'] as List?) ?? const []) (a as num).toInt()],
         name: j['name'] as String,
         phone: j['phone'] as String,
         address: j['address'] as String,
