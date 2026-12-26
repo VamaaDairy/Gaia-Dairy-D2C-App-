@@ -68,15 +68,7 @@ class ProductImage extends StatelessWidget {
             // tile and a rail shares one decoded copy) instead of the full-resolution original
             final w = (box.maxWidth.isFinite ? box.maxWidth : (size ?? 400)) * MediaQuery.devicePixelRatioOf(context);
             final px = ((w / 200).ceil() * 200).clamp(200, 1600);
-            return CachedNetworkImage(
-              imageUrl: url!,
-              fit: fit,
-              memCacheWidth: px,
-              fadeInDuration: const Duration(milliseconds: 150),
-              // the photo grey, which the cream filter turns into the page colour
-              placeholder: (_, __) => Container(color: Brand.photo),
-              errorWidget: (_, __, ___) => _placeholder(),
-            );
+            return _NetPhoto(url: u, fit: fit, px: px, fallback: _placeholder());
           });
     // a pack shot, from the Dashboard or shipped in the app (not an icon)
     final photo = u != null && u.isNotEmpty && !u.split('?').first.endsWith('.svg');
@@ -101,6 +93,71 @@ class ProductImage extends StatelessWidget {
       child: clipped,
     );
   }
+}
+
+/// A photo from the server, kept on the phone. One that cannot be shown is removed from the phone and fetched once more:
+/// a copy damaged while it was saved would otherwise stay broken for as long as it is kept.
+class _NetPhoto extends StatefulWidget {
+  const _NetPhoto({required this.url, required this.fit, required this.px, required this.fallback});
+  final String url;
+  final BoxFit fit;
+
+  /// The width it is decoded at.
+  final int px;
+
+  /// Shown when it cannot be loaded.
+  final Widget fallback;
+
+  @override
+  State<_NetPhoto> createState() => _NetPhotoState();
+}
+
+class _NetPhotoState extends State<_NetPhoto> {
+  int _try = 0;
+  bool _again = false; // the second fetch is being prepared
+
+  @override
+  void didUpdateWidget(_NetPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) {
+      _try = 0;
+      _again = false;
+    }
+  }
+
+  Future<void> _fetchAgain() async {
+    final url = widget.url;
+    try {
+      await CachedNetworkImage.evictFromCache(url);
+      await ResizeImage.resizeIfNeeded(widget.px, null, CachedNetworkImageProvider(url)).evict();
+    } catch (_) {} // nothing saved to remove
+    if (!mounted || url != widget.url) return;
+    setState(() {
+      _try = 1;
+      _again = false;
+    });
+  }
+
+  // the photo grey, which the cream filter turns into the page colour
+  static const _loading = ColoredBox(color: Brand.photo, child: SizedBox.expand());
+
+  @override
+  Widget build(BuildContext context) => CachedNetworkImage(
+        key: ValueKey((widget.url, _try)),
+        imageUrl: widget.url,
+        fit: widget.fit,
+        memCacheWidth: widget.px,
+        fadeInDuration: const Duration(milliseconds: 150),
+        placeholder: (_, __) => _loading,
+        errorWidget: (_, __, ___) {
+          if (_try > 0) return widget.fallback;
+          if (!_again) {
+            _again = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _fetchAgain());
+          }
+          return _loading;
+        },
+      );
 }
 
 /// The offer tag on a product's photo (Dashboard: Marketing > Offers): the website's light-blue tag, as the
