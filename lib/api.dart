@@ -35,11 +35,11 @@ class Api {
   Future<Catalog> catalog() async => Catalog.fromJson(await _send(() => _http.get(_u('/catalog'))));
 
   /// GET a shop endpoint, skipping the download when what the phone has is still current:
-  /// with [etag] the server answers 304 (no body) if nothing changed.
-  Future<({String? raw, String? etag, bool unchanged})> fetchFresh(String path, {String? etag}) async {
+  /// with [etag] the server answers 304 (no body) if nothing changed. [token]: the signed-in customer, when the answer is theirs.
+  Future<({String? raw, String? etag, bool unchanged})> fetchFresh(String path, {String? etag, String? token}) async {
     final http.Response r;
     try {
-      r = await _http.get(_u(path), headers: {if (etag != null) 'if-none-match': etag}).timeout(_timeout);
+      r = await _http.get(_u(path), headers: {if (etag != null) 'if-none-match': etag, if (token != null) 'authorization': 'Bearer $token'}).timeout(_timeout);
     } on TimeoutException {
       throw ApiException('The server is taking too long. Please try again.');
     } catch (_) {
