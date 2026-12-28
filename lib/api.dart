@@ -308,8 +308,10 @@ class Api {
   }
 
   /// [changes]: qty, frequency/weekdays/everyN, endDate, status (active | paused | cancelled).
-  Future<void> updateSubscription(String token, int id, Map<String, Object?> changes) async {
-    await _send(() => _http.patch(_u('/subscriptions/$id'), headers: _bearer(token), body: jsonEncode(changes)));
+  /// Cancelling answers what it did: [refunded] rupees back in the Gaia wallet, [autopayStopped] at the bank too.
+  Future<({double refunded, bool autopayStopped})> updateSubscription(String token, int id, Map<String, Object?> changes) async {
+    final j = await _send(() => _http.patch(_u('/subscriptions/$id'), headers: _bearer(token), body: jsonEncode(changes)));
+    return (refunded: (j['refunded'] as num?)?.toDouble() ?? 0, autopayStopped: j['autopayStopped'] == true);
   }
 
   /// One day of one subscription: qty 0 skips it, null goes back to the plan.

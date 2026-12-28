@@ -24,6 +24,7 @@ final _now = DateTime.now();
 DateTime _d(int n) => DateTime(_now.year, _now.month, _now.day + n);
 String _in(int n) => ymd(_d(n));
 final _sent = <String>[];
+Map<String, dynamic> _patchReply = {'ok': true};
 
 /// [n] deliveries of [each], from tomorrow, as the server sends them
 Map<String, dynamic> _sub(int id, {String name = 'Gaia Toned Milk', int qty = 2, num price = 31, int n = 4, int used = 3, String payBy = 'wallet', Map<String, dynamic>? renewal, bool renews = true, bool paid = true, bool unpaid = false}) {
@@ -65,6 +66,7 @@ Future<void> _show(WidgetTester t, List<Map<String, dynamic>> subs, {String auto
       ]}), 200);
     }
     if (req.url.path.endsWith('/subscriptions')) return http.Response(jsonEncode(calendar), 200);
+    if (req.method == 'PATCH') return http.Response(jsonEncode(_patchReply), 200);
     return http.Response('{}', 200);
   });
   t.view.physicalSize = tall ? const Size(1800, 6000) : const Size(1170, 3400);
@@ -152,6 +154,36 @@ void main() {
     expect(find.text('Set aside for subscriptions'), findsOneWidget);
     expect(find.text('₹248'), findsOneWidget);
     expect(find.textContaining('utopay'), findsNothing);
+  });
+
+  testWidgets('stopping: says where the money goes, then how much came back', (t) async {
+    _patchReply = {'ok': true, 'refunded': 744, 'autopayStopped': true};
+    addTearDown(() => _patchReply = {'ok': true});
+    await _show(t, [_sub(1, payBy: 'autopay', n: 12, renewal: {'amount': 1860, 'days': 30, 'on': _in(6)})], autopay: 'active');
+    await t.tap(find.text('Stop'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('The money left goes to your Gaia wallet.'), findsOneWidget);
+    expect(find.textContaining('UPI Autopay is cancelled too'), findsOneWidget);
+    expect(find.textContaining('no refund'), findsNothing);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Stop')));
+    await t.pumpAndSettle();
+    expect(_sent.where((s) => s.startsWith('PATCH')), ['PATCH /api/shop/subscriptions/1 {"status":"cancelled"}']);
+    expect(find.text('Stopped. ₹744 is in your Gaia wallet. Autopay is cancelled.'), findsOneWidget);
+    expect(_sent.any((s) => s.startsWith('GET /api/shop/wallet')), true);
+  });
+
+  testWidgets('stopping one of two on autopay: autopay is not said to be cancelled', (t) async {
+    _patchReply = {'ok': true, 'refunded': 248, 'autopayStopped': false};
+    addTearDown(() => _patchReply = {'ok': true});
+    await _show(t, [_sub(1, payBy: 'autopay'), _sub(2, payBy: 'autopay', name: 'Gaia Curd')], autopay: 'active');
+    await t.tap(find.text('See money and upcoming deliveries').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Stop').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('utopay is cancelled'), findsNothing);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Stop')));
+    await t.pumpAndSettle();
+    expect(find.text('Stopped. ₹248 is in your Gaia wallet.'), findsOneWidget);
   });
 
   testWidgets('a narrow phone with large text: nothing overflows', (t) async {

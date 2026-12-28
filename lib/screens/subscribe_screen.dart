@@ -510,7 +510,7 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
                   : _subscribe
                   ? 'Paid by UPI Autopay for ${period.label} at a time: you pay the first in your UPI app now, the next ones are taken by themselves. '
                       'Skipped days are not used up. Skip or change any day from Calendar until 9 PM the evening before. '
-                      'Stopping ends the renewal; the deliveries you paid for still come. Items may vary slightly in size and weight.'
+                      'Stop any time: the money left goes to your Gaia wallet. Items may vary slightly in size and weight.'
                   : 'Items may vary slightly in size and weight.',
               style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.45),
             ),

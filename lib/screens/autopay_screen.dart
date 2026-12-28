@@ -141,7 +141,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
               Expanded(child: Text('Each payment covers ${a.period.label}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600))),
               TextButton(onPressed: _busy ? null : () => _changePeriod(a), child: const Text('Change', style: TextStyle(fontWeight: FontWeight.w700))),
             ]),
-            const Text('Your bank tells you the amount a day before. Skipped days are not used up. Stop any time: the deliveries you paid for still come.',
+            const Text('Your bank tells you the amount a day before. Skipped days are not used up. Stop any time: the money left goes to your Gaia wallet.',
                 style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.4)),
           ],
           if (a.charges.isNotEmpty) ...[
