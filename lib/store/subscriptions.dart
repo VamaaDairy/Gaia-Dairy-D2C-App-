@@ -94,7 +94,8 @@ class SubscriptionStore extends Notifier<SubState> {
       }));
   /// Only Resume is offered now (for a subscription paused before Pause was removed).
   Future<void> pause(int id, bool pause) => _change((t) => _api.updateSubscription(t, id, {'status': pause ? 'paused' : 'active'}));
-  Future<void> cancel(int id) => _change((t) => _api.updateSubscription(t, id, {'status': 'cancelled'}));
+  /// Ends it now; the money left goes to the Gaia wallet, which the server says.
+  Future<({double refunded, bool autopayStopped})> cancel(int id) => _change((t) => _api.updateSubscription(t, id, {'status': 'cancelled'}));
 
   /// One item on one day: 0 skips it, null goes back to the plan.
   Future<void> setDay(int id, DateTime day, int? qty) => _change((t) => _api.setSubscriptionDay(t, id, day, qty));

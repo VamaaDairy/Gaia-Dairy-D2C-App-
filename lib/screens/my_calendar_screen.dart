@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import '../store/autopay.dart';
+import '../store/wallet.dart';
 import 'autopay_screen.dart';
 import 'delivery_details_sheet.dart';
 import 'subscribe_screen.dart';
@@ -456,21 +457,29 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> with Widget
   }
 
   Future<void> _stop(Subscription s) async {
-    final n = s.left;
+    // (autopay is one approval for all the subscriptions on it)
+    final last = !s.byWallet && !ref.read(subscriptionsProvider).subscriptions.any((x) => x.id != s.id && !x.byWallet);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Stop this subscription?'),
-        content: Text(n > 0
-            ? 'The ${n == 1 ? 'delivery' : '$n deliveries'} you already paid for still ${n == 1 ? 'comes' : 'come'}, then it ends.${s.byWallet ? '' : ' It will not renew and no more payments are taken.'} There is no refund.'
-            : '${shortName(s.name)} will no longer be delivered. Days already on their way are not affected.'),
+        content: Text([
+          '${shortName(s.name)} stops now.',
+          if (s.started) 'The money left goes to your Gaia wallet. A delivery already with our delivery partner still comes.',
+          if (last && (ref.read(autopayProvider).info?.active ?? false)) 'UPI Autopay is cancelled too, you need not do it in your UPI app.',
+        ].join(' ')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop', style: TextStyle(color: DayColors.vacation))),
         ],
       ),
     );
-    if (ok == true && mounted) await _try(context, () => ref.read(subscriptionsProvider.notifier).cancel(s.id));
+    if (ok != true || !mounted) return;
+    ({double refunded, bool autopayStopped})? r;
+    if (!await _try(context, () async => r = await ref.read(subscriptionsProvider.notifier).cancel(s.id)) || !mounted) return;
+    _toast(context, ['Stopped.', if (r!.refunded > 0) '${rupees(r!.refunded)} is in your Gaia wallet.', if (r!.autopayStopped) 'Autopay is cancelled.'].join(' '));
+    ref.read(walletProvider.notifier).refresh();
+    ref.read(autopayProvider.notifier).refresh();
   }
 
   /// Opens the UPI app for this subscription; while its autopay is on, a failed payment is sent to the bank again.

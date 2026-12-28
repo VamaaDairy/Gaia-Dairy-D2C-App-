@@ -588,7 +588,7 @@ class Subscription {
   /// The product is out of stock: no deliveries until it is back, then they start again by themselves.
   final bool outOfStock;
 
-  /// false: stopped while paid deliveries were left - they still come, then it ends (no renewal)
+  /// false: stopped before stopping returned the money - its paid deliveries still come, then it ends (no renewal)
   final bool renews;
 
   /// Paid from the Gaia wallet (it ends when that is used) or by UPI Autopay (it renews). Never changes once started.
