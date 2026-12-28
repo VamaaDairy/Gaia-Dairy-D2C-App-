@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
-import '../models.dart';
 import '../payments.dart';
 import 'account.dart';
 import 'core.dart';
@@ -30,67 +29,9 @@ class WalletEntry {
       );
 }
 
-/// How the customer's subscriptions are paid, and how long what is paid lasts.
-class SubPay {
-  const SubPay({required this.byWallet, required this.active, this.deliveriesLeft = 0, this.paidTill, this.reserved = 0, this.needed = 0, this.canRenew = true, this.renews = true, this.unpaid = false});
-
-  /// true: the subscription's money is locked in the wallet; false: UPI Autopay packs.
-  final bool byWallet;
-
-  /// the customer has a subscription running
-  final bool active;
-  final int deliveriesLeft;
-
-  /// the last delivery that is paid for
-  final DateTime? paidTill;
-
-  /// wallet: how much of the wallet is locked (reserved) for this subscription, unspendable on anything else
-  final double reserved;
-
-  /// wallet: how much more the balance needs so the next period can be locked (0 when it is enough)
-  final double needed;
-
-  /// wallet: the free balance covers the next period's lock
-  final bool canRenew;
-
-  /// autopay: renews by itself (false: cancelled, ends after the paid deliveries)
-  final bool renews;
-
-  /// autopay could not collect the last renewal
-  final bool unpaid;
-
-  static SubPay? fromJson(Object? v) {
-    if (v is! Map) return null;
-    final j = v.cast<String, dynamic>();
-    DateTime? d(Object? x) => x is String ? parseYmd(x) : null;
-    final w = j['wallet'], p = j['pack'];
-    if (j['payBy'] == 'wallet') {
-      final wm = w is Map ? w : const {};
-      return SubPay(
-        byWallet: true,
-        active: j['active'] == true,
-        // the locked amount and days left are the subscription's own, reported at the top level
-        reserved: (j['reserved'] as num?)?.toDouble() ?? 0,
-        deliveriesLeft: (j['daysLeft'] as num?)?.toInt() ?? (wm['deliveriesLeft'] as num?)?.toInt() ?? 0,
-        paidTill: d(j['paidTill']) ?? d(wm['paidTill']),
-        needed: (wm['needed'] as num?)?.toDouble() ?? 0,
-        canRenew: wm['canRenew'] != false,
-      );
-    }
-    return SubPay(
-      byWallet: false,
-      active: j['active'] == true,
-      deliveriesLeft: p is Map ? (p['deliveriesLeft'] as num?)?.toInt() ?? 0 : 0,
-      paidTill: p is Map ? d(p['paidTill']) : null,
-      renews: p is Map ? p['renews'] != false : true,
-      unpaid: p is Map && p['unpaid'] == true,
-    );
-  }
-}
-
 /// The signed-in customer's Gaia wallet: balance and history. Always asked fresh from the server, never kept.
 class WalletState {
-  const WalletState({this.balance, this.entries = const [], this.loading = false, this.error, this.topup, this.subPay});
+  const WalletState({this.balance, this.entries = const [], this.loading = false, this.error, this.topup, this.byWallet = false});
   final double? balance;
   final List<WalletEntry> entries;
   final bool loading;
@@ -99,11 +40,11 @@ class WalletState {
   /// How much can be added at once; null while adding money is not available.
   final ({int min, int max})? topup;
 
-  /// How the subscriptions are paid and till when; null when the server does not say.
-  final SubPay? subPay;
+  /// The last subscription was paid from the wallet: offered first for the next one.
+  final bool byWallet;
 
   WalletState _busy({bool loading = false, String? error}) =>
-      WalletState(balance: balance, entries: entries, topup: topup, subPay: subPay, loading: loading, error: error);
+      WalletState(balance: balance, entries: entries, topup: topup, byWallet: byWallet, loading: loading, error: error);
 }
 
 final walletProvider = NotifierProvider<WalletStore, WalletState>(WalletStore.new);
@@ -126,7 +67,7 @@ class WalletStore extends Notifier<WalletState> {
       entries: [for (final e in (j['entries'] as List?) ?? const []) WalletEntry.fromJson(e as Map<String, dynamic>)],
       // the reply to a payment check has the wallet only: keep what we knew
       topup: j.containsKey('topup') ? (u is Map ? (min: (u['min'] as num).toInt(), max: (u['max'] as num).toInt()) : null) : was.topup,
-      subPay: j.containsKey('subscription') ? SubPay.fromJson(j['subscription']) : was.subPay,
+      byWallet: j.containsKey('subscription') ? (j['subscription'] is Map && (j['subscription'] as Map)['payBy'] == 'wallet') : was.byWallet,
     );
   }
 
@@ -162,15 +103,5 @@ class WalletStore extends Notifier<WalletState> {
     state = _read(r.wallet, was: state);
     await refresh();
     return r.added;
-  }
-
-  /// Pay the subscriptions from the wallet ([wallet] true) or by UPI Autopay. Returns the page to open in the UPI
-  /// app when autopay has to be set up first. Throws [ApiException].
-  Future<String?> payBy({required bool wallet}) async {
-    final t = _token;
-    if (t == null) throw ApiException('Please sign in again.');
-    final j = await _api.setPayBy(t, wallet ? 'wallet' : 'autopay');
-    state = WalletState(balance: state.balance, entries: state.entries, topup: state.topup, subPay: SubPay.fromJson(j));
-    return j['url'] as String?;
   }
 }

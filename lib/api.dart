@@ -301,9 +301,9 @@ class Api {
   Future<Autopay> retryAutopay(String token) async => Autopay.fromJson(await _send(() => _http.post(_u('/autopay/retry'), headers: _bearer(token))));
 
   /// Pay for the subscription: returns Easebuzz's page, which opens the UPI app to approve autopay and pay the first
-  /// period in one step.
-  Future<String> payAutopay(String token) async {
-    final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token)));
+  /// period in one step, for one subscription ([subscriptionId]) or the one that needs it first.
+  Future<String> payAutopay(String token, {int? subscriptionId}) async {
+    final j = await _send(() => _http.post(_u('/autopay'), headers: _bearer(token), body: jsonEncode({if (subscriptionId != null) 'subscriptionId': subscriptionId})));
     return j['url'] as String;
   }
 
@@ -418,11 +418,6 @@ class Api {
   /// The first name of the friend whose code this is. Throws [ApiException] when it is not a valid one.
   Future<String> referrer(String code) async =>
       '${(await _send(() => _http.get(_u('/referral').replace(queryParameters: {'code': code}))))['name']}';
-
-  /// How the subscriptions are paid: "wallet" or "autopay". Returns the pay view, and [url] when the UPI app must
-  /// be opened to set up autopay.
-  Future<Map<String, dynamic>> setPayBy(String token, String payBy) =>
-      _send(() => _http.post(_u('/subscriptions/pay-by'), headers: _bearer(token), body: jsonEncode({'payBy': payBy})));
 
   /// The customer's complaints and the problem types they can pick.
   Future<Map<String, dynamic>> complaints(String token) => _send(() => _http.get(_u('/complaints'), headers: _bearer(token)));

@@ -12,21 +12,27 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _show(WidgetTester t, Map<String, dynamic> autopay, {Widget home = const AutopayScreen()}) async {
+Future<void> _show(WidgetTester t, Map<String, dynamic> autopay, {List<Map<String, dynamic>> subs = const []}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final server = MockClient((req) async => http.Response(jsonEncode(autopay), 200));
+  final server = MockClient((req) async => http.Response(jsonEncode(req.url.path.endsWith('/subscriptions') ? {'firstEditableDay': '2026-11-25', 'days': [], 'subscriptions': subs} : autopay), 200));
   await t.pumpWidget(ProviderScope(
     overrides: [
       prefsProvider.overrideWithValue(prefs),
       vaultProvider.overrideWithValue(TokenVault.memory({TokenVault.customer: 'c' * 64})),
       apiProvider.overrideWithValue(Api(client: server, base: 'http://test')),
     ],
-    child: MaterialApp(theme: buildTheme(), home: home),
+    child: MaterialApp(theme: buildTheme(), home: const AutopayScreen()),
   ));
   await t.pump();
   await t.pump(const Duration(milliseconds: 100));
 }
+
+/// A subscription on autopay as the server sends it.
+Map<String, dynamic> _sub({Map<String, dynamic>? pack, Map<String, dynamic>? money, Map<String, dynamic>? renewal, String payBy = 'autopay'}) => {
+      'id': 1, 'sku': 'M', 'name': 'Gaia Milk', 'qty': 1, 'frequency': 'daily', 'startDate': '2026-11-25', 'status': 'active', 'payBy': payBy,
+      'pack': pack, 'money': money, 'renewal': renewal,
+    };
 
 void main() {
   test('reads the server\'s autopay answer', () {
@@ -42,17 +48,16 @@ void main() {
   });
 
   testWidgets('not paid yet: one Pay button, no limits to choose', (t) async {
-    await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
-    expect(find.text('Not paid yet'), findsOneWidget);
+    await _show(t, {'state': 'none', 'required': true, 'available': true, 'charges': [], 'unpaid': 0}, subs: [_sub()]);
+    expect(find.text('Autopay is off'), findsOneWidget);
     expect(find.text('Pay with UPI'), findsOneWidget);
     for (final l in ['₹2,000', '₹5,000', '₹15,000']) {
       expect(find.text(l), findsNothing);
     }
-    expect(find.text('How it works'), findsOneWidget);
   });
 
   testWidgets('waiting for the UPI app', (t) async {
-    await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0});
+    await _show(t, {'state': 'pending', 'required': true, 'available': true, 'charges': [], 'unpaid': 0}, subs: [_sub()]);
     expect(find.text('Waiting for your UPI app'), findsOneWidget);
     expect(find.text('Pay with UPI'), findsOneWidget);
     await t.pumpWidget(const SizedBox()); // stop its polling timer
@@ -71,7 +76,7 @@ void main() {
     expect(find.textContaining('me@upi'), findsOneWidget);
     expect(find.text('Pay with UPI'), findsNothing);
     expect(find.text('Paid'), findsOneWidget);
-    expect(find.text('Debit due'), findsOneWidget);
+    expect(find.text('On its way'), findsOneWidget);
   });
 
   test('packs: the calendar and autopay answers carry them; old answers still read', () {
@@ -94,20 +99,21 @@ void main() {
     expect(AutopayCharge.fromJson({'orderNo': 'G1', 'amount': 60, 'status': 'paid'}).pack, false);
   });
 
-  testWidgets('pack: deliveries left, next payment and the paid pack', (t) async {
+  testWidgets('the renewal: when, how much, for how many deliveries', (t) async {
     await _show(t, {
-      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'upiHandle': 'me@upi',
-      'pack': {'daysLeft': 3, 'paidTill': '2026-11-28', 'balance': 150, 'open': {'status': 'notified', 'amount': 1500, 'days': 30}, 'unpaid': false},
+      'state': 'active', 'required': true, 'available': true, 'upiHandle': 'me@upi',
       'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'paid', 'paidAt': '2026-10-29T17:00:00Z'}],
-      'unpaid': 0,
-    });
-    expect(find.text('3 paid deliveries left'), findsOneWidget);
-    expect(find.textContaining('Next payment: ₹1,500 for 30 deliveries'), findsOneWidget);
+    }, subs: [
+      _sub(pack: {'daysLeft': 3, 'paidTill': '2026-11-28', 'open': null, 'unpaid': false}, money: {'paid': 1500, 'used': 1350, 'usedDays': 27, 'left': 150, 'coming': []},
+          renewal: {'amount': 1450, 'days': 29, 'on': '2026-11-21'}),
+      _sub(payBy: 'wallet', money: {'paid': 100, 'used': 0, 'left': 100, 'coming': []}),
+    ]);
+    expect(find.text('Around Sat, 21 Nov, for 29 deliveries'), findsOneWidget); // (the wallet one is not here)
+    expect(find.text('₹1,450'), findsOneWidget);
     expect(find.text('Each payment covers 1 month'), findsOneWidget); // the default when the server sends none
-    expect(find.text('Change'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
     await t.scrollUntilVisible(find.text('30 deliveries'), 300);
-    expect(find.text('30 deliveries'), findsOneWidget);
+    expect(find.text('Paid'), findsOneWidget);
   });
 
   test('period: labels, ends and the server\'s answer', () {
@@ -120,23 +126,11 @@ void main() {
     expect(Autopay.fromJson({'state': 'active', 'charges': []}).period, PackPeriod.oneMonth);
   });
 
-  testWidgets('pack card: the chosen period', (t) async {
-    await _show(t, {
-      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000, 'period': {'unit': 'days', 'len': 45},
-      'pack': {'daysLeft': 10, 'open': null, 'unpaid': false}, 'charges': [], 'unpaid': 0,
-    });
+  testWidgets('not collected: Try again', (t) async {
+    await _show(t, {'state': 'active', 'required': true, 'available': true, 'period': {'unit': 'days', 'len': 45}, 'charges': []},
+        subs: [_sub(pack: {'daysLeft': 0, 'balance': 0, 'open': null, 'unpaid': true}, money: {'paid': 1500, 'used': 1500, 'usedDays': 30, 'left': 0, 'coming': []}, renewal: {'amount': 1500, 'days': 30, 'on': '2026-11-21'})]);
     expect(find.text('Each payment covers 45 days'), findsOneWidget);
-  });
-
-  testWidgets('pack not collected: Try again', (t) async {
-    await _show(t, {
-      'state': 'active', 'kind': 'upi', 'required': true, 'available': true, 'maxAmount': 5000,
-      'pack': {'daysLeft': 0, 'paidTill': null, 'balance': 0, 'open': null, 'unpaid': true},
-      'charges': [{'kind': 'pack', 'days': 30, 'orderNo': '30 deliveries', 'amount': 1500, 'status': 'unpaid'}],
-      'unpaid': 0,
-    });
-    expect(find.text('0 paid deliveries left'), findsOneWidget);
-    expect(find.textContaining('could not collect your last payment'), findsOneWidget);
+    expect(find.text('The last payment could not be collected'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
   });
 

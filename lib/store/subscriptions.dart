@@ -23,7 +23,7 @@ class SubState {
 final subscriptionsProvider = NotifierProvider<SubscriptionStore, SubState>(SubscriptionStore.new);
 
 class SubscriptionStore extends Notifier<SubState> {
-  static const _key = 'gaia_subscriptions_v1';
+  static const _key = 'gaia_subscriptions_v2';
 
   Api get _api => ref.read(apiProvider);
   String? get _token => ref.read(vaultProvider).read(TokenVault.customer);

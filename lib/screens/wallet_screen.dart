@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
-import '../store/autopay.dart';
+import '../models.dart';
+import '../store/subscriptions.dart';
 import '../store/wallet.dart';
 import '../subscription_widgets.dart';
 import '../theme.dart';
+import 'my_calendar_screen.dart';
+import 'subscription_passbook.dart';
 
-
-/// The Gaia wallet: what is in it, adding money by UPI, how long the subscription is paid for, and every rupee that
+/// The Gaia wallet: what is in it, adding money by UPI, what is set aside for subscriptions, and every rupee that
 /// came in or went out. Pull down to refresh.
 class WalletScreen extends ConsumerStatefulWidget {
   const WalletScreen({super.key});
@@ -22,7 +24,11 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   void initState() {
     super.initState();
     // also settles money added while the app was closed
-    WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(walletProvider.notifier).refresh(check: true));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(walletProvider.notifier).refresh(check: true);
+      ref.read(subscriptionsProvider.notifier).load();
+    });
   }
 
   String _date(DateTime d) {
@@ -31,8 +37,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     return '${d.day} ${m[d.month - 1]} ${d.year}, $h:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'PM' : 'AM'}';
   }
 
-  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  String _day(DateTime d) => '${d.day} ${_months[d.month - 1]}';
   bool _busy = false;
 
   Future<void> _addMoney() async {
@@ -60,84 +64,55 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _switchPay(bool toWallet) async {
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
-    try {
-      final url = await ref.read(walletProvider.notifier).payBy(wallet: toWallet);
-      if (url != null) {
-        await openPayment(url);
-        messenger.showSnackBar(const SnackBar(content: Text('Approve autopay and pay in your UPI app. Deliveries continue once it is paid.')));
-      } else {
-        messenger.showSnackBar(SnackBar(content: Text(toWallet ? 'Your subscription is now paid from the wallet.' : 'Your subscription is now paid by UPI Autopay.')));
-      }
-    } on ApiException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Something went wrong. Please try again.')));
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  /// How the subscription is paid and till when; nothing without a subscription.
-  Widget _subscription(SubPay p) {
-    final lines = <String>[];
-    var warn = false;
-    if (p.byWallet) {
-      if (p.reserved > 0 || p.deliveriesLeft > 0) {
-        lines.add('${rupees(p.reserved)} locked for this subscription — ${p.deliveriesLeft} ${p.deliveriesLeft == 1 ? 'delivery' : 'deliveries'} left${p.paidTill != null ? ', till ${_day(p.paidTill!)}' : ''}.');
-        lines.add("This money is set aside for your deliveries and can't be spent on anything else.");
-      }
-      if (!p.canRenew && p.needed > 0) {
-        warn = true;
-        lines.add('Add ${rupees(p.needed)} so the next period can be locked, or deliveries pause.');
-      }
-    } else {
-      if (p.paidTill != null) lines.add('Paid till ${_day(p.paidTill!)} · ${p.deliveriesLeft} ${p.deliveriesLeft == 1 ? 'delivery' : 'deliveries'} left.');
-      if (p.unpaid) {
-        warn = true;
-        lines.add('Autopay could not renew. Open Subscriptions to pay again.');
-      } else if (p.paidTill != null) {
-        lines.add(p.renews ? 'Renews by UPI Autopay before ${_day(p.paidTill!.add(const Duration(days: 1)))}.' : 'Not renewing: it ends after ${_day(p.paidTill!)}.');
-      }
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Subscription', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text(p.byWallet ? 'Locked in your Gaia wallet' : 'Paid by UPI Autopay', style: const TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        for (final l in lines)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Text(l, style: TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w600, color: warn ? Brand.danger : Brand.ink)),
+  /// The money set aside for subscriptions paid from the wallet: how much, for how many deliveries, till when.
+  List<Widget> _setAside(List<Subscription> subs) => [
+        Container(height: 8, color: Brand.surface),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 2),
+          child: Text('Set aside for subscriptions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text('Not part of the balance above. Each delivery is paid from it.', style: TextStyle(fontSize: 13.5, color: Brand.muted, height: 1.35)),
+        ),
+        for (final s in subs)
+          InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyCalendarScreen())),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${shortName(s.name)}${s.size != null ? ' ${s.size}' : ''} × ${s.qty}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                    const SizedBox(height: 2),
+                    Text('${deliveriesOf(s.left)} left${s.till != null ? ', ends after ${dayName(s.till!)}' : ''}', style: const TextStyle(fontSize: 13, color: Brand.muted)),
+                  ]),
+                ),
+                const SizedBox(width: 12),
+                Text(rupees(s.money!.left), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              ]),
+            ),
           ),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          PillChoice(label: 'Gaia wallet', selected: p.byWallet, onTap: () => _busy || p.byWallet ? null : _switchPay(true)),
-          PillChoice(label: 'UPI Autopay', selected: !p.byWallet, onTap: () => _busy || !p.byWallet ? null : _switchPay(false)),
-        ]),
-      ]),
-    );
-  }
+        const SizedBox(height: 8),
+      ];
 
   @override
   Widget build(BuildContext context) {
     final w = ref.watch(walletProvider);
     final bal = w.balance;
+    final setAside = [for (final s in ref.watch(subscriptionsProvider).subscriptions) if (s.byWallet && s.money != null && s.money!.left > 0) s];
     return Scaffold(
       appBar: AppBar(title: const Text('Gaia wallet', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
       body: RefreshIndicator(
         color: Brand.accent,
-        onRefresh: () => ref.read(walletProvider.notifier).refresh(),
+        onRefresh: () => Future.wait([ref.read(walletProvider.notifier).refresh(), ref.read(subscriptionsProvider.notifier).load()]),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Balance', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
+                const Text('Balance you can spend', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 bal == null
                     ? const SizedBox(height: 40, child: Align(alignment: Alignment.centerLeft, child: CircularProgressIndicator()))
@@ -162,10 +137,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 ],
               ]),
             ),
-            if (w.subPay != null && w.subPay!.active) ...[
-              Container(height: 8, color: Brand.surface),
-              _subscription(w.subPay!),
-            ],
+            if (setAside.isNotEmpty) ..._setAside(setAside),
             Container(height: 8, color: Brand.surface),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 6),
@@ -193,7 +165,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text('${e.amount < 0 ? '−' : '+'}${rupees(e.amount.abs())}',
                         style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: e.amount < 0 ? Brand.ink : Brand.veg)),
-                    Text(rupees(e.balanceAfter), style: const TextStyle(color: Brand.muted, fontSize: 12)),
+                    Text('Balance ${rupees(e.balanceAfter)}', style: const TextStyle(color: Brand.muted, fontSize: 12)),
                   ]),
                 ]),
               ),

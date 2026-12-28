@@ -174,36 +174,20 @@ void main() {
     expect(_sent['POST /subscriptions'], containsPair('notes', 'Call first'));
   });
 
-  testWidgets('calendar: amount and deliveries left, address, and a vacation that can be ended', (t) async {
+  testWidgets('subscriptions: the address and its instructions; a vacation is ended from the calendar', (t) async {
     final from = DateTime.now().add(const Duration(days: 5)), to = DateTime(from.year, from.month, from.day + 1);
     await _show(t, const MyCalendarScreen(), on: {
-      'GET /subscriptions': () => _calendar(vacation: [ymd(from), ymd(to)], pack: {'daysLeft': 12, 'balance': 300, 'paidTill': '2027-01-05', 'unpaid': false, 'period': {'unit': 'month', 'len': 1}}),
+      'GET /subscriptions': () => _calendar(vacation: [ymd(from), ymd(to)]),
       'PUT /subscriptions/vacation': () => {'ok': true, 'days': 2},
     });
-    expect(find.text('₹300'), findsOneWidget);
-    expect(find.text('Amount left'), findsOneWidget);
-    expect(find.text('12'), findsWidgets);
-    expect(find.text('Deliveries left'), findsOneWidget);
-    expect(find.text('05 Jan 2027'), findsOneWidget);
+    await t.scrollUntilVisible(find.textContaining('Instructions: Ring the bell'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.textContaining('Instructions: Ring the bell'), findsOneWidget);
+    await t.tap(find.text('Calendar'));
+    await _settle(t);
+    await t.scrollUntilVisible(find.text('End'), 200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.text('End'));
     await _settle(t);
     expect(_sent['PUT /subscriptions/vacation'], {'from': ymd(from), 'to': ymd(to), 'skip': false});
-  });
-
-  testWidgets('calendar: paid from the wallet, it shows the locked amount and how far it goes', (t) async {
-    await _show(t, const MyCalendarScreen(), on: {
-      'GET /subscriptions': () => _calendar(),
-      'GET /wallet': () => {
-            'balance': 250, 'entries': [],
-            // the server reports the locked (reserved) amount and days left at the top level
-            'subscription': {'payBy': 'wallet', 'active': true, 'reserved': 250, 'daysLeft': 10, 'paidTill': '2026-12-30', 'wallet': {'balance': 250, 'canRenew': true, 'needed': 0, 'deliveriesLeft': 10}},
-          },
-    });
-    expect(find.text('₹250'), findsOneWidget);
-    expect(find.text('Locked for deliveries'), findsOneWidget);
-    expect(find.textContaining("can't be spent on anything else"), findsOneWidget);
-    expect(find.text('Pay to start your deliveries'), findsNothing);
   });
 
   testWidgets('profile: an old full name is split, and the dates are sent', (t) async {
