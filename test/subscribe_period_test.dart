@@ -40,7 +40,7 @@ void main() {
     expect(find.text('Pick a date'), findsOneWidget);
     await t.tap(find.text('4 weeks'));
     await t.pump();
-    expect(find.textContaining('28 deliveries paid at once by autopay, then again every 4 weeks'), findsOneWidget);
+    expect(find.textContaining('28 deliveries × ₹25 paid now by autopay, then again every 4 weeks'), findsOneWidget);
     expect(find.text('≈ ₹700'), findsOneWidget);
     await t.tap(find.text('3 months'));
     await t.pump();

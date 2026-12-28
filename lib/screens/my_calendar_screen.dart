@@ -5,18 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../milk_loader.dart';
 import '../store/account.dart';
 import '../store/catalog.dart';
 import '../store/subscriptions.dart';
 import '../subscription_widgets.dart';
 import '../theme.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import '../store/autopay.dart';
-import '../store/wallet.dart';
 import 'autopay_screen.dart';
 import 'delivery_details_sheet.dart';
 import 'subscribe_screen.dart';
-import 'wallet_screen.dart';
+import 'subscription_passbook.dart';
 
 void _toast(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
@@ -367,7 +368,8 @@ class _Pill extends StatelessWidget {
       );
 }
 
-/// The month: every day coloured as in the legend (tap to change it), and the subscriptions themselves.
+/// Two views of the same thing. Subscriptions: the next delivery, then each subscription with its money and coming
+/// deliveries. Calendar: the month, to skip or change days, and vacations.
 class MyCalendarScreen extends ConsumerStatefulWidget {
   const MyCalendarScreen({super.key});
 
@@ -375,18 +377,37 @@ class MyCalendarScreen extends ConsumerStatefulWidget {
   ConsumerState<MyCalendarScreen> createState() => _MyCalendarScreenState();
 }
 
-class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
+class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> with WidgetsBindingObserver {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  bool _calendar = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(subscriptionsProvider.notifier).load();
-      // what the wallet still covers, when the subscriptions are paid from it
-      if (mounted && ref.read(accountProvider).signedIn) ref.read(walletProvider.notifier).refresh();
+      if (mounted) _load();
     });
   }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // back from the UPI app: what was paid shows at once
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed && mounted) _load();
+  }
+
+  Future<void> _load() async {
+    if (!ref.read(accountProvider).signedIn) return;
+    await Future.wait([ref.read(subscriptionsProvider.notifier).load(), ref.read(autopayProvider.notifier).refresh()]);
+  }
+
+  void _openPayments() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()));
 
   Future<void> _editQty(Subscription s) async {
     var q = s.qty;
@@ -395,13 +416,22 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
       showDragHandle: true,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(c).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(shortName(s.name), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
             const Text('Quantity on every delivery from now on', style: TextStyle(color: Brand.muted)),
             const SizedBox(height: 16),
-            QtyStepper(value: q, onChanged: (v) => set(() => q = v)),
+            Row(children: [
+              QtyStepper(value: q, onChanged: (v) => set(() => q = v)),
+              const SizedBox(width: 16),
+              if (s.price != null) Expanded(child: Text('$q × ${rupees(s.price!)} = ${rupees(q * s.price!)} a delivery', style: const TextStyle(fontWeight: FontWeight.w700))),
+            ]),
+            if (s.started && q != s.qty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text('The money you paid stays the same, so it lasts for ${q > s.qty ? 'fewer' : 'more'} deliveries.', style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
+              ),
             const SizedBox(height: 20),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
           ]),
@@ -411,10 +441,10 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     if (ok == true && q != s.qty && mounted) await _try(context, () => ref.read(subscriptionsProvider.notifier).setQty(s.id, q));
   }
 
-  Future<void> _changeDelivery(BuildContext context) async {
+  Future<void> _changeDelivery() async {
     final store = ref.read(subscriptionsProvider.notifier);
     final ok = await showDeliveryDetails(context, button: 'Save', onDone: (to, notes) => store.setDelivery(addressId: to.id, notes: notes));
-    if (ok && context.mounted) _toast(context, 'Saved. Your next deliveries go there.');
+    if (ok && mounted) _toast(context, 'Saved. Your next deliveries go there.');
   }
 
   /// Deliveries start again on the first day that can still be changed.
@@ -422,21 +452,18 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     final first = firstEditableLocal(ref.read(subscriptionsProvider).calendar?.cutoffHour ?? 21);
     final from = v.from.isBefore(first) ? first : v.from;
     final ok = await _try(context, () => ref.read(subscriptionsProvider.notifier).vacation(from, v.to, skip: false));
-    if (!mounted) return;
-    unawaited(ref.read(walletProvider.notifier).refresh()); // how far the balance goes has changed
-    if (ok) _toast(context, 'Deliveries are back from ${niceDate(from)}.');
+    if (ok && mounted) _toast(context, 'Deliveries are back from ${niceDate(from)}.');
   }
 
-  Future<void> _cancel(Subscription s) async {
-    final pack = ref.read(subscriptionsProvider).calendar?.pack;
-    final paidLeft = pack != null && pack.daysLeft > 0;
+  Future<void> _stop(Subscription s) async {
+    final n = s.left;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Stop this subscription?'),
-        content: Text(paidLeft
-            ? 'It will not renew and no more payments are taken. The ${pack.daysLeft} deliveries you already paid for still come, then it ends. There is no refund.'
-            : '${s.name} will no longer be delivered. Days already on their way are not affected.'),
+        content: Text(n > 0
+            ? 'The ${n == 1 ? 'delivery' : '$n deliveries'} you already paid for still ${n == 1 ? 'comes' : 'come'}, then it ends.${s.byWallet ? '' : ' It will not renew and no more payments are taken.'} There is no refund.'
+            : '${shortName(s.name)} will no longer be delivered. Days already on their way are not affected.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Stop', style: TextStyle(color: DayColors.vacation))),
@@ -446,294 +473,186 @@ class _MyCalendarScreenState extends ConsumerState<MyCalendarScreen> {
     if (ok == true && mounted) await _try(context, () => ref.read(subscriptionsProvider.notifier).cancel(s.id));
   }
 
+  /// Opens the UPI app for this subscription; while its autopay is on, a failed payment is sent to the bank again.
+  Future<void> _pay(Subscription s) async {
+    final autopay = ref.read(autopayProvider.notifier);
+    if (ref.read(autopayProvider).info?.active ?? false) {
+      if (await _try(context, autopay.retry) && mounted) {
+        _toast(context, 'Sent again. It goes to your bank tonight.');
+        await _load();
+      }
+    } else {
+      await _try(context, () => autopay.pay(s.id));
+    }
+  }
+
+  Widget _band() => Container(height: 8, color: Brand.surface);
+
+  List<Widget> _subscriptions(SubState state) {
+    final subs = state.subscriptions;
+    if (subs.isEmpty) {
+      if (state.loading) return const [SizedBox(height: 160), Center(child: MilkLoader())];
+      return [
+        const SizedBox(height: 60),
+        if (state.error != null)
+          EmptyState(icon: Icons.cloud_off_rounded, title: 'Could not load', message: state.error, action: 'Try again', onAction: _load)
+        else
+          EmptyState(
+            icon: Icons.local_drink_outlined,
+            title: 'No subscription yet',
+            message: 'Subscribe to milk, curd or paneer and it comes every morning on the days you choose.',
+            action: 'Start a subscription',
+            onAction: () => pickProductToSubscribe(context, ref),
+          ),
+      ];
+    }
+    final autopay = ref.watch(autopayProvider).info;
+    final several = {for (final s in subs) s.address}.length > 1;
+    return [
+      NextDelivery(subs: subs, day: state.on, onOpen: (d) => showDaySheet(context, d)),
+      for (final (i, s) in subs.indexed) ...[
+        if (i > 0) _band(),
+        SubscriptionPassbook(
+          key: ValueKey(s.id),
+          sub: s,
+          autopay: autopay,
+          open: subs.length == 1,
+          showAddress: several,
+          onDay: (d) => showDaySheet(context, d),
+          onQty: () => _editQty(s),
+          onStop: () => _stop(s),
+          onResume: () => _try(context, () => ref.read(subscriptionsProvider.notifier).pause(s.id, false)),
+          onPay: () => _pay(s),
+          onPayments: _openPayments,
+        ),
+      ],
+      _band(),
+      if (state.calendar?.deliverTo case final to?)
+        _DetailLine(
+          title: 'Delivered to',
+          text: [to, if (state.calendar!.deliverNotes.isNotEmpty) 'Instructions: ${state.calendar!.deliverNotes}'].join('\n'),
+          action: 'Change',
+          onTap: _changeDelivery,
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        child: OutlinedButton.icon(onPressed: () => pickProductToSubscribe(context, ref), icon: const Icon(Icons.add_rounded), label: const Text('Add a subscription')),
+      ),
+    ];
+  }
+
+  List<Widget> _monthView(SubState subs) {
+    final today = dayOnly(DateTime.now());
+    final vacations = [for (final v in subs.calendar?.vacations ?? const <({DateTime from, DateTime to})>[]) if (!v.to.isBefore(firstEditableLocal(subs.calendar!.cutoffHour))) v];
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
+        child: MonthTitle(month: _month, canGoBack: _month.isAfter(SubscriptionStore.windowStart), onChange: (m) => setState(() => _month = m)),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: MonthGrid(
+          month: _month,
+          cell: (d) {
+            final info = subs.on(d);
+            final kind = info?.kind ?? DayKind.none;
+            final isToday = sameDay(d, today), past = d.isBefore(today);
+            return InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => showDaySheet(context, d),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: isToday ? const BoxDecoration(color: Brand.ink, shape: BoxShape.circle) : null,
+                  child: Text(
+                    '${d.day}',
+                    style: TextStyle(fontSize: 15, fontWeight: isToday ? FontWeight.w800 : FontWeight.w600, color: isToday ? Colors.white : (past ? Brand.faint : Brand.ink)),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(color: kind == DayKind.none ? Colors.transparent : DayColors.of(kind).withValues(alpha: past ? 0.5 : 1), shape: BoxShape.circle),
+                ),
+              ]),
+            );
+          },
+        ),
+      ),
+      const Padding(padding: EdgeInsets.fromLTRB(20, 14, 20, 0), child: DayLegend()),
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 16),
+        child: Text('Tap a day to skip it or change the quantity. Changes close at 9 PM the evening before.', style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.4)),
+      ),
+      if (subs.hasAny) ...[
+        _band(),
+        const SizedBox(height: 8),
+        for (final v in vacations)
+          _DetailLine(
+            title: sameDay(v.from, v.to) ? 'No delivery' : 'On vacation',
+            text: sameDay(v.from, v.to) ? 'On ${niceDate(v.from)}' : '${niceDate(v.from)} to ${niceDate(v.to)}',
+            action: sameDay(v.from, v.to) ? 'Bring back' : 'End',
+            onTap: () => _endVacation(v),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: OutlinedButton.icon(onPressed: () => setVacation(context, ref), icon: const Icon(Icons.beach_access_outlined), label: const Text('Going away? Set a vacation')),
+        ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final subs = ref.watch(subscriptionsProvider);
-    final store = ref.read(subscriptionsProvider.notifier);
-    // the subscription's autopay (asked once per visit; the store keeps the answer)
-    final autopay = ref.watch(autopayProvider);
-    if (ref.watch(accountProvider.select((a) => a.signedIn)) && autopay.info == null && !autopay.loading && autopay.error == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(autopayProvider.notifier).refresh());
-    }
-    final wallet = ref.watch(walletProvider);
-    // set only while the subscriptions are paid from the wallet
-    final byWallet = wallet.subPay != null && wallet.subPay!.byWallet ? wallet.subPay : null;
-    final today = dayOnly(DateTime.now());
-    final earliest = SubscriptionStore.windowStart;
-
-    Widget band() => Container(height: 8, color: Brand.surface);
-    final canBack = _month.isAfter(earliest);
-
     return Scaffold(
       backgroundColor: Brand.page,
       appBar: AppBar(
         backgroundColor: Brand.page,
         surfaceTintColor: Colors.transparent,
         titleSpacing: Navigator.of(context).canPop() ? 0 : 20,
-        title: const Text('Calendar', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: OutlinedButton.icon(
-              onPressed: () => setVacation(context, ref),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 38),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: const StadiumBorder(),
-                side: const BorderSide(color: Brand.line),
-                foregroundColor: Brand.ink,
-              ),
-              icon: const Icon(Icons.beach_access_outlined, size: 18),
-              label: const Text('Vacation', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            ),
-          ),
-        ],
-        bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider()),
+        title: const Text('My subscriptions', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(46),
+          child: Row(children: [
+            _ViewTab(label: 'Subscriptions', on: !_calendar, onTap: () => setState(() => _calendar = false)),
+            _ViewTab(label: 'Calendar', on: _calendar, onTap: () => setState(() => _calendar = true)),
+          ]),
+        ),
       ),
       body: RefreshIndicator(
         color: Brand.accent,
-        onRefresh: store.load,
+        onRefresh: _load,
         child: ListView(
+          key: ValueKey(_calendar),
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 32),
-          children: [
-            // month title on the left, arrows on the right
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 16, 10),
-              child: MonthTitle(month: _month, canGoBack: canBack, onChange: (m) => setState(() => _month = m)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: MonthGrid(
-                month: _month,
-                cell: (d) {
-                  final kind = subs.on(d)?.kind ?? DayKind.none;
-                  final isToday = sameDay(d, today);
-                  final past = d.isBefore(today);
-                  return InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => showDaySheet(context, d),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: isToday ? const BoxDecoration(color: Brand.ink, shape: BoxShape.circle) : null,
-                        child: Text(
-                          '${d.day}',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
-                            color: isToday ? Colors.white : (past ? Brand.faint : Brand.ink),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: kind == DayKind.none ? Colors.transparent : DayColors.of(kind).withValues(alpha: past ? 0.5 : 1),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ]),
-                  );
-                },
-              ),
-            ),
-            const Padding(padding: EdgeInsets.fromLTRB(20, 14, 20, 0), child: DayLegend()),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 20),
-              child: Text('Tap a day to skip it or change the quantity. Changes close at 9 PM the evening before.',
-                  style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.4)),
-            ),
-            band(),
-            // what comes, how often
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 8, 4),
-              child: Row(children: [
-                const Expanded(child: Text('Your subscriptions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                TextButton.icon(
-                  onPressed: () => pickProductToSubscribe(context, ref),
-                  icon: const Icon(Icons.add_rounded, size: 20),
-                  label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ]),
-            ),
-            if (subs.subscriptions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
-                child: Text('Nothing yet. Subscribe to milk, curd or paneer and it comes every morning on the days you choose.',
-                    style: TextStyle(color: Brand.muted, height: 1.4)),
-              ),
-            // the subscription's payment (autopay): what is paid, what is next - tap for the details
-            if (subs.hasAny && byWallet != null)
-              _PaySummary.wallet(byWallet, wallet.balance, () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WalletScreen())))
-            else if (subs.calendar?.pack case final pack?)
-              _PaySummary.pack(pack, () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen())))
-            // nothing paid yet (the UPI app was closed, or a subscription from before autopay): Pay opens the UPI app
-            else if (ref.watch(autopayProvider).info case final a? when a.active || a.state == 'pending' || (a.available && subs.subscriptions.isNotEmpty))
-              _PaymentLink(
-                a: a,
-                onTap: a.active || a.state == 'pending'
-                    ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AutopayScreen()))
-                    : () => _try(context, () => ref.read(autopayProvider.notifier).pay()),
-              ),
-            if (subs.hasAny) ...[
-              if (subs.calendar?.deliverTo case final to?)
-                _DetailLine(
-                  title: 'Delivered to',
-                  text: [to, if (subs.calendar!.deliverNotes.isNotEmpty) 'Instructions: ${subs.calendar!.deliverNotes}'].join('\n'),
-                  action: 'Change',
-                  onTap: () => _changeDelivery(context),
-                ),
-              for (final v in subs.calendar?.vacations ?? const <({DateTime from, DateTime to})>[])
-                if (!v.to.isBefore(firstEditableLocal(subs.calendar!.cutoffHour)))
-                  _DetailLine(
-                    title: sameDay(v.from, v.to) ? 'No delivery' : 'On vacation',
-                    text: sameDay(v.from, v.to) ? 'On ${niceDate(v.from)}' : '${niceDate(v.from)} to ${niceDate(v.to)}',
-                    action: sameDay(v.from, v.to) ? 'Bring back' : 'End',
-                    onTap: () => _endVacation(v),
-                  ),
-              const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 0), child: Divider()),
-            ],
-            for (final (i, s) in subs.subscriptions.indexed) ...[
-              if (i > 0) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Divider()),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(color: Brand.page, border: Border.all(color: Brand.line), borderRadius: BorderRadius.circular(12)),
-                      child: ProductImage(url: s.image, radius: 0, fit: BoxFit.contain),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Expanded(child: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-                          if (s.outOfStock)
-                            const Text('Out of stock', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.danger))
-                          else if (s.paused)
-                            const Text('Paused', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Brand.muted)),
-                        ]),
-                        const SizedBox(height: 3),
-                        Text('${s.qty} × ${s.plan.describe}', style: const TextStyle(color: Brand.ink, fontSize: 13.5)),
-                        const SizedBox(height: 2),
-                        Text(
-                          'From ${niceDate(s.plan.start)}${s.plan.end != null ? ' to ${niceDate(s.plan.end!)}' : ''}',
-                          style: const TextStyle(color: Brand.muted, fontSize: 12.5),
-                        ),
-                        if (s.outOfStock) ...[
-                          const SizedBox(height: 4),
-                          const Text('Deliveries are on hold. They start again by themselves when it is back in stock.',
-                              style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
-                        ],
-                        if (!s.renews) ...[
-                          const SizedBox(height: 4),
-                          const Text('Stopped: the deliveries you paid for still come, then it ends.',
-                              style: TextStyle(color: Brand.danger, fontSize: 12.5, height: 1.3)),
-                        ],
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    _Act(label: 'Quantity', onTap: () => _editQty(s)),
-                    const SizedBox(width: 8),
-                    // no Pause: skipping days and Vacation cover a break, Stop ends it. A subscription paused
-                    // earlier can still be resumed.
-                    if (s.paused || !s.renews) ...[
-                      _Act(label: s.paused ? 'Resume' : 'Keep it', onTap: () => _try(context, () => store.pause(s.id, false))),
-                      const SizedBox(width: 8),
-                    ],
-                    if (s.renews) _Act(label: 'Stop', color: Brand.danger, onTap: () => _cancel(s)),
-                  ]),
-                ]),
-              ),
-            ],
-          ],
+          children: _calendar ? _monthView(subs) : _subscriptions(subs),
         ),
       ),
     );
   }
 }
 
-/// What is left of the money and the deliveries, and till when: from the paid autopay period, or from the wallet.
-class _PaySummary extends StatelessWidget {
-  const _PaySummary({this.amount, required this.amountLabel, required this.deliveries, this.paidTill, required this.note, this.warn = false, required this.onTap});
-  final double? amount;
-  final String amountLabel;
-  final int deliveries;
-  final DateTime? paidTill;
-  final String note;
-  final bool warn;
+class _ViewTab extends StatelessWidget {
+  const _ViewTab({required this.label, required this.on, required this.onTap});
+  final String label;
+  final bool on;
   final VoidCallback onTap;
 
-  factory _PaySummary.pack(SubPack pack, VoidCallback onTap) {
-    final o = pack.open;
-    return _PaySummary(
-      amount: pack.balance,
-      amountLabel: 'Amount left',
-      deliveries: pack.daysLeft,
-      paidTill: pack.paidTill,
-      warn: pack.unpaid,
-      note: pack.unpaid
-          ? 'Your last payment could not be collected. Tap to try again.'
-          : o != null
-              ? 'Next ${o.days} deliveries: ${rupees(o.amount)}, being paid by autopay.'
-              : 'The next ${pack.period?.label ?? 'period'} is paid by autopay a few days before these run out.',
-      onTap: onTap,
-    );
-  }
-
-  factory _PaySummary.wallet(SubPay p, double? balance, VoidCallback onTap) => _PaySummary(
-        amount: p.reserved,
-        amountLabel: 'Locked for deliveries',
-        deliveries: p.deliveriesLeft,
-        paidTill: p.paidTill,
-        warn: !p.canRenew && p.needed > 0,
-        note: p.canRenew
-            ? "Locked in your Gaia wallet for these deliveries; it can't be spent on anything else."
-            : 'Add ${rupees(p.needed)} to lock the next period, or deliveries pause. Tap to add money.',
-        onTap: onTap,
-      );
-
-  Widget _figure(String value, String label, {bool red = false}) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, maxLines: 1, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: red ? Brand.danger : Brand.ink)),
-          ),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
-        ]),
-      );
-
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
-          child: Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (amount != null) _figure(rupees(amount!), amountLabel, red: amount! < 0),
-                  _figure('$deliveries', deliveries == 1 ? 'Delivery left' : 'Deliveries left', red: deliveries == 0),
-                  if (paidTill != null) _figure(niceDate(paidTill!), 'Paid till'),
-                ]),
-                const SizedBox(height: 8),
-                Text(note, style: TextStyle(fontSize: 13, color: warn ? Brand.danger : Brand.muted, height: 1.35)),
-              ]),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: Brand.muted),
-          ]),
+  Widget build(BuildContext context) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? Brand.accent : Brand.line, width: on ? 2.5 : 1))),
+            child: Text(label, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w800 : FontWeight.w600, color: on ? Brand.ink : Brand.muted)),
+          ),
         ),
       );
 }
@@ -748,7 +667,7 @@ class _DetailLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+        padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -759,56 +678,5 @@ class _DetailLine extends StatelessWidget {
           ),
           TextButton(onPressed: onTap, child: Text(action, style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
-      );
-}
-
-/// Nothing paid yet: "Pay" (opens the UPI app), or the UPI app is open / autopay is on: a way to the payments.
-class _PaymentLink extends StatelessWidget {
-  const _PaymentLink({required this.a, required this.onTap});
-  final Autopay a;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
-          child: Row(children: [
-            Expanded(
-              child: a.active || a.state == 'pending'
-                  ? Text(a.active ? 'Autopay is on' : 'Waiting for your UPI app',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.ink))
-                  : const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Pay to start your deliveries', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Brand.danger)),
-                      SizedBox(height: 2),
-                      Text('Subscriptions are paid by UPI Autopay. Tap to pay in your UPI app.',
-                          style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
-                    ]),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: Brand.muted),
-          ]),
-        ),
-      );
-}
-
-class _Act extends StatelessWidget {
-  const _Act({required this.label, required this.onTap, this.color = Brand.ink});
-  final String label;
-  final VoidCallback onTap;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-        child: OutlinedButton(
-          onPressed: onTap,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: color,
-            minimumSize: const Size(0, 38),
-            padding: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            side: const BorderSide(color: Brand.line),
-          ),
-          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-        ),
       );
 }

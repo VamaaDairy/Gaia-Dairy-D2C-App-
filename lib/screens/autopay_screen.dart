@@ -9,21 +9,13 @@ import '../store/autopay.dart';
 import '../theme.dart';
 import '../ui.dart';
 import '../milk_loader.dart';
+import '../store/subscriptions.dart';
 import '../subscription_widgets.dart' show PackPeriodChoice, niceDate;
+import 'subscription_passbook.dart';
 
-const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-/// "2026-11-03" as "Tue, 3 Nov" ([year]: "3 Nov 2029").
-String _nice(String ymd, {bool year = false}) {
-  final d = DateTime.tryParse(ymd);
-  if (d == null) return ymd;
-  return year ? '${d.day} ${_mon[d.month - 1]} ${d.year}' : '${_wd[d.weekday - 1]}, ${d.day} ${_mon[d.month - 1]}';
-}
-
-/// The subscription's payments (UPI Autopay): paid deliveries left, the next payment, the period each one covers,
-/// and the recent ones. Autopay itself is set up while subscribing - this screen only offers "Pay" when the first
-/// payment was not made, and "Try again" when a later one could not be collected.
+/// UPI Autopay: is it on, when each subscription renews and for how much, how long a payment covers, and the payments
+/// made. Autopay itself is set up while subscribing - this screen only offers "Pay" when it is off, and "Try again" when
+/// a payment could not be collected.
 class AutopayScreen extends ConsumerStatefulWidget {
   const AutopayScreen({super.key});
 
@@ -39,7 +31,11 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _load();
+      ref.read(subscriptionsProvider.notifier).load();
+    });
   }
 
   @override
@@ -52,7 +48,9 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
   // back from the UPI app: see what happened
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _load();
+    if (s != AppLifecycleState.resumed) return;
+    _load();
+    ref.read(subscriptionsProvider.notifier).load();
   }
 
   Future<void> _load() async {
@@ -110,6 +108,7 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
   Widget build(BuildContext context) {
     final s = ref.watch(autopayProvider);
     final a = s.info;
+    final subs = [for (final x in ref.watch(subscriptionsProvider).subscriptions) if (!x.byWallet) x];
     Widget body;
     if (a == null) {
       body = s.error != null
@@ -121,42 +120,42 @@ class _AutopayScreenState extends ConsumerState<AutopayScreen> with WidgetsBindi
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
           _Status(a: a),
-          if (!a.active) ...[
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton.icon(
-                onPressed: _busy || !a.available ? null : () => _run(() => ref.read(autopayProvider.notifier).pay()),
-                icon: const Icon(Icons.account_balance_rounded),
-                label: const Text('Pay with UPI'),
+          if (!a.active && subs.any((x) => x.renews && !x.paused))
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: FilledButton(onPressed: _busy || !a.available ? null : () => _run(() => ref.read(autopayProvider.notifier).pay()), child: const Text('Pay with UPI')),
+            ),
+          if (subs.isNotEmpty) ...[
+            _title('Next renewal'),
+            for (final (i, x) in subs.indexed) ...[if (i > 0) const Divider(height: 1), _Renewal(sub: x)],
+            if (a.active && subs.any((x) => x.pack?.unpaid ?? false))
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 8),
+                child: FilledButton(
+                  onPressed: _busy ? null : () => _run(() => ref.read(autopayProvider.notifier).retry(), done: 'Sent again. It goes to your bank tonight.'),
+                  child: const Text('Try again'),
+                ),
               ),
-            ),
+            const Divider(height: 1),
+            Row(children: [
+              Expanded(child: Text('Each payment covers ${a.period.label}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600))),
+              TextButton(onPressed: _busy ? null : () => _changePeriod(a), child: const Text('Change', style: TextStyle(fontWeight: FontWeight.w700))),
+            ]),
+            const Text('Your bank tells you the amount a day before. Skipped days are not used up. Stop any time: the deliveries you paid for still come.',
+                style: TextStyle(fontSize: 13, color: Brand.muted, height: 1.4)),
           ],
-          if (a.pack != null) ...[
-            const SizedBox(height: 12),
-            _PackCard(
-              pack: a.pack!,
-              period: a.period,
-              busy: _busy,
-              onRetry: a.active ? () => _run(() => ref.read(autopayProvider.notifier).retry(), done: 'Sent again. It goes to your bank tonight.') : null,
-              onPeriod: () => _changePeriod(a),
-            ),
-          ],
-          const SizedBox(height: 18),
-          const _HowItWorks(),
           if (a.charges.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            const Text('Payments', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink)),
-            const SizedBox(height: 8),
-            for (final c in a.charges) _ChargeRow(c: c),
+            _title('Payments'),
+            for (final (i, c) in a.charges.indexed) ...[if (i > 0) const Divider(height: 1), _ChargeRow(c: c)],
           ],
         ]),
       );
     }
-    return Scaffold(appBar: AppBar(title: const Text('Subscription payments')), body: body);
+    return Scaffold(appBar: AppBar(title: const Text('Autopay')), body: body);
   }
 }
+
+Widget _title(String t) => Padding(padding: const EdgeInsets.only(top: 26, bottom: 4), child: Text(t, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)));
 
 class _Status extends StatelessWidget {
   const _Status({required this.a});
@@ -164,105 +163,56 @@ class _Status extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color, title, text) = switch (a.state) {
-      'active' => (Icons.verified_rounded, Brand.gaiaGreen, 'Autopay is on', 'Paid by UPI Autopay${a.upiHandle != null && a.upiHandle!.isNotEmpty ? ' from ${a.upiHandle}' : ''}${a.validTill != null ? ', valid till ${_nice(a.validTill!, year: true)}' : ''}.'),
-      'pending' => (Icons.hourglass_top_rounded, Brand.accent, 'Waiting for your UPI app', 'Approve and pay in your UPI app. This page updates by itself.'),
-      _ => (Icons.account_balance_wallet_outlined, Brand.danger, 'Not paid yet', 'Your deliveries start once the first payment is made in your UPI app.'),
+    final till = a.validTill == null ? null : DateTime.tryParse(a.validTill!);
+    final (title, text) = switch (a.state) {
+      'active' => ('Autopay is on', ['Paid by UPI${a.upiHandle != null && a.upiHandle!.isNotEmpty ? ' from ${a.upiHandle}' : ''}', if (till != null) 'valid till ${niceDate(till)}'].join(', ')),
+      'pending' => ('Waiting for your UPI app', 'Approve and pay in your UPI app. This page updates by itself.'),
+      _ => ('Autopay is off', 'Approve and pay in your UPI app to keep your subscription going.'),
     };
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Brand.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Brand.line)),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 8),
+      Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 2),
+      Text(text, style: const TextStyle(fontSize: 14, color: Brand.muted, height: 1.35)),
+    ]);
+  }
+}
+
+/// One subscription: when it renews, how much that takes and for how many deliveries.
+class _Renewal extends StatelessWidget {
+  const _Renewal({required this.sub});
+  final Subscription sub;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = sub.renewal, unpaid = sub.pack?.unpaid ?? false;
+    final when = unpaid
+        ? 'The last payment could not be collected'
+        : !sub.renews
+            ? 'Stopped, will not renew'
+            : sub.paused
+                ? 'Paused'
+                : r == null
+                    ? 'Nothing to renew'
+                    : !sub.started
+                        ? 'First payment, for ${deliveriesOf(r.days)}'
+                        : r.on == null
+                            ? 'Being paid now, for ${deliveriesOf(r.days)}'
+                            : 'Around ${dayName(r.on!)}, for ${deliveriesOf(r.days)}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: color, size: 30),
-        const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color == Brand.muted ? Brand.ink : color)),
-            const SizedBox(height: 4),
-            Text(text, style: const TextStyle(fontSize: 14, color: Brand.muted, height: 1.35)),
+            Text('${shortName(sub.name)}${sub.size != null ? ' ${sub.size}' : ''} × ${sub.qty}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(when, style: TextStyle(fontSize: 13, color: unpaid ? Brand.danger : Brand.muted, height: 1.35)),
+            if (sub.started && sub.till != null) Text('Paid till ${dayName(sub.till!)}, ${deliveriesOf(sub.left)} left', style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
           ]),
         ),
+        if (r != null && sub.renews) ...[const SizedBox(width: 12), Text(rupees(r.amount), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))],
       ]),
     );
-  }
-}
-
-/// The paid deliveries left, the next payment, and "Try again" when the last one could not be collected.
-class _PackCard extends StatelessWidget {
-  const _PackCard({required this.pack, required this.period, required this.busy, required this.onPeriod, this.onRetry});
-  final SubPack pack;
-  final PackPeriod period;
-  final bool busy;
-  final VoidCallback onPeriod;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final o = pack.open;
-    final next = o == null
-        ? null
-        : o.status == 'pending'
-            ? 'Next payment: ${rupees(o.amount)} for ${o.days} deliveries, going to your bank soon.'
-            : 'Next payment: ${rupees(o.amount)} for ${o.days} deliveries, with your bank now.';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Brand.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: pack.unpaid ? Brand.danger : Brand.line)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${pack.daysLeft} paid ${pack.daysLeft == 1 ? 'delivery' : 'deliveries'} left',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink)),
-        if (pack.paidTill != null) ...[
-          const SizedBox(height: 2),
-          Text('Paid till ${niceDate(pack.paidTill!)}, as your plan stands. Skipped days are not used up.', style: const TextStyle(fontSize: 13, color: Brand.muted, height: 1.35)),
-        ],
-        if (next != null) ...[
-          const SizedBox(height: 8),
-          Text(next, style: const TextStyle(fontSize: 13.5, color: Brand.ink, height: 1.35)),
-        ],
-        const SizedBox(height: 6),
-        Row(children: [
-          Expanded(child: Text('Each payment covers ${period.label}', style: const TextStyle(fontSize: 13.5, color: Brand.ink))),
-          TextButton(onPressed: busy ? null : onPeriod, child: const Text('Change')),
-        ]),
-        if (pack.unpaid) ...[
-          const SizedBox(height: 10),
-          const Text('We could not collect your last payment. Deliveries stop once the paid ones are used.',
-              style: TextStyle(fontSize: 13.5, color: Brand.danger, fontWeight: FontWeight.w600, height: 1.35)),
-          if (onRetry != null) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: FilledButton(onPressed: busy ? null : onRetry, child: const Text('Try again')),
-            ),
-          ],
-        ],
-      ]),
-    );
-  }
-}
-
-
-class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget step(IconData i, String t) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(i, size: 20, color: Brand.accent),
-            const SizedBox(width: 10),
-            Expanded(child: Text(t, style: const TextStyle(fontSize: 14, color: Brand.ink, height: 1.35))),
-          ]),
-        );
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('How it works', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Brand.ink)),
-      const SizedBox(height: 10),
-      step(Icons.account_balance_outlined, 'You pay for the period you chose, all its deliveries at once, by UPI Autopay.'),
-      step(Icons.local_shipping_outlined, 'Skipped days and vacations are not used up: your paid deliveries last until they are done.'),
-      step(Icons.autorenew_rounded, 'A few days before they run out, the next period is paid by itself. Your bank tells you the amount a day before.'),
-      step(Icons.cancel_outlined, 'Stop the subscription any time: the deliveries you paid for still come, then it ends. No more payments.'),
-    ]);
   }
 }
 
@@ -273,18 +223,16 @@ class _ChargeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (c.status) {
-      'paid' => ('Paid', Brand.gaiaGreen),
+      'paid' => ('Paid', Brand.veg),
       'unpaid' => ('Not collected', Brand.danger),
-      _ when c.pack => ('Payment due', Brand.accent),
-      'notified' || 'presenting' => ('Debit due', Brand.accent),
-      _ => ('Bank to be notified', Brand.muted),
+      _ => ('On its way', Brand.muted),
     };
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c.pack ? '${c.days ?? 30} deliveries' : (c.day != null ? 'Delivery of ${_nice(c.day!)}' : c.orderNo), style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.ink)),
+            Text(c.pack ? deliveriesOf(c.days ?? 30) : (c.day != null && DateTime.tryParse(c.day!) != null ? 'Delivery of ${dayName(DateTime.parse(c.day!))}' : c.orderNo), style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.ink)),
             Text(c.pack ? (c.paidAt != null ? 'Paid ${niceDate(c.paidAt!)}' : 'Subscription payment') : c.orderNo, style: const TextStyle(fontSize: 12, color: Brand.muted)),
           ]),
         ),

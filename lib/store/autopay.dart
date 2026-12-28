@@ -61,10 +61,10 @@ class AutopayStore extends Notifier<AutopayState> {
   }
 
   /// Opens the UPI app (Easebuzz's page) to approve autopay and pay the first period. Throws [ApiException].
-  Future<void> pay() async {
+  Future<void> pay([int? subscriptionId]) async {
     final t = _token;
     if (t == null) throw ApiException('Please sign in again.');
-    await openPayment(await _api.payAutopay(t));
+    await openPayment(await _api.payAutopay(t, subscriptionId: subscriptionId));
   }
 }
 

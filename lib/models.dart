@@ -571,7 +571,7 @@ class SubPlan {
 }
 
 class Subscription {
-  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false, this.renews = true});
+  const Subscription({required this.id, required this.sku, required this.name, required this.qty, required this.plan, required this.status, this.image, this.price, this.size, this.outOfStock = false, this.renews = true, this.byWallet = false, this.address, this.each, this.pack, this.money, this.renewal, this.paidDays});
   final int id;
   final String sku;
   final String name;
@@ -591,6 +591,39 @@ class Subscription {
   /// false: stopped while paid deliveries were left - they still come, then it ends (no renewal)
   final bool renews;
 
+  /// Paid from the Gaia wallet (it ends when that is used) or by UPI Autopay (it renews). Never changes once started.
+  final bool byWallet;
+
+  /// where this one is delivered
+  final String? address;
+
+  /// what one usual delivery costs
+  final double? each;
+
+  /// its own payments
+  final SubPack? pack;
+
+  /// what was paid, what is used, and each coming delivery (null: nothing paid yet)
+  final SubMoney? money;
+
+  /// the next autopay payment (null: it does not renew)
+  final SubRenewal? renewal;
+
+  /// the coming days its money pays for (null: the server did not say)
+  final Set<DateTime>? paidDays;
+
+  /// Something is paid for it.
+  bool get started => money != null || (pack?.daysLeft ?? 0) > 0;
+
+  /// Deliveries still to come that are paid for.
+  int get left => money?.coming.length ?? pack?.daysLeft ?? 0;
+
+  /// The day of the last of them.
+  DateTime? get till => money != null ? (money!.coming.isEmpty ? null : money!.coming.last.day) : pack?.paidTill;
+
+  /// Nothing comes after the paid deliveries: from the wallet, or stopped.
+  bool get endsWhenUsed => started && (byWallet || !renews);
+
   factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
         id: (j['id'] as num).toInt(),
         sku: j['sku'] as String,
@@ -602,6 +635,13 @@ class Subscription {
         status: j['status'] as String,
         outOfStock: j['outOfStock'] == true,
         renews: j['renews'] != false,
+        byWallet: j['payBy'] == 'wallet',
+        address: j['address'] as String?,
+        each: (j['each'] as num?)?.toDouble(),
+        pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
+        money: j['money'] is Map<String, dynamic> ? SubMoney.fromJson(j['money'] as Map<String, dynamic>) : null,
+        renewal: j['renewal'] is Map<String, dynamic> ? SubRenewal.fromJson(j['renewal'] as Map<String, dynamic>) : null,
+        paidDays: j['paidDays'] is List ? {for (final d in j['paidDays'] as List) parseYmd(d as String)} : null,
         plan: SubPlan(
           frequency: Frequency.of(j['frequency'] as String),
           start: parseYmd(j['startDate'] as String),
@@ -609,6 +649,59 @@ class Subscription {
           weekdays: [for (final w in (j['weekdays'] as List?) ?? const []) (w as num).toInt()],
           everyN: (j['everyN'] as num?)?.toInt() ?? 3,
         ),
+      );
+}
+
+/// A subscription's money: paid - used = left, and the coming deliveries it pays for with what is left after each.
+class SubMoney {
+  const SubMoney({required this.paid, required this.used, required this.usedDays, required this.left, required this.coming});
+  final double paid;
+  final double used;
+  final int usedDays;
+  final double left;
+  final List<ComingDelivery> coming;
+
+  factory SubMoney.fromJson(Map<String, dynamic> j) => SubMoney(
+        paid: (j['paid'] as num?)?.toDouble() ?? 0,
+        used: (j['used'] as num?)?.toDouble() ?? 0,
+        usedDays: (j['usedDays'] as num?)?.toInt() ?? 0,
+        left: (j['left'] as num?)?.toDouble() ?? 0,
+        coming: [for (final e in (j['coming'] as List?) ?? const []) ComingDelivery.fromJson(e as Map<String, dynamic>)],
+      );
+}
+
+class ComingDelivery {
+  const ComingDelivery({required this.day, required this.qty, required this.amount, required this.left, this.ordered = false});
+  final DateTime day;
+  final int qty;
+  final double amount;
+
+  /// what is left of the money after it
+  final double left;
+
+  /// its order is made: it can no longer be changed
+  final bool ordered;
+
+  factory ComingDelivery.fromJson(Map<String, dynamic> j) => ComingDelivery(
+        day: parseYmd(j['day'] as String),
+        qty: (j['qty'] as num).toInt(),
+        amount: (j['amount'] as num).toDouble(),
+        left: (j['left'] as num?)?.toDouble() ?? 0,
+        ordered: j['ordered'] == true,
+      );
+}
+
+/// The next autopay payment: how much, for how many deliveries, and about when (null: it is on its way now).
+class SubRenewal {
+  const SubRenewal({required this.amount, required this.days, this.on});
+  final double amount;
+  final int days;
+  final DateTime? on;
+
+  factory SubRenewal.fromJson(Map<String, dynamic> j) => SubRenewal(
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+        days: (j['days'] as num?)?.toInt() ?? 0,
+        on: j['on'] is String ? parseYmd(j['on'] as String) : null,
       );
 }
 
@@ -704,16 +797,36 @@ class SubCalendar {
     return null;
   }
 
-  factory SubCalendar.fromJson(Map<String, dynamic> j) => SubCalendar(
+  /// Only what will really come: a subscription that ends when its money is used has no deliveries after that.
+  static List<SubDay> _real(List<SubDay> days, List<Subscription> subs) {
+    final ending = {for (final s in subs) if (s.endsWhenUsed && s.paidDays != null && !s.outOfStock && !s.paused) s.id: s.paidDays!};
+    if (ending.isEmpty) return days;
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    return [
+      for (final d in days)
+        if (d.state == 'ordered' || d.state == 'none' || !d.day.isAfter(today) || d.items.every((i) => i.qty == 0 || (ending[i.subscriptionId]?.contains(d.day) ?? true)))
+          d
+        else
+          () {
+            final items = [for (final i in d.items) if (i.qty == 0 || (ending[i.subscriptionId]?.contains(d.day) ?? true)) i];
+            return SubDay(day: d.day, items: items, state: items.any((i) => i.qty > 0) ? d.state : 'none', editable: d.editable);
+          }(),
+    ];
+  }
+
+  factory SubCalendar.fromJson(Map<String, dynamic> j) {
+    final subs = [for (final e in (j['subscriptions'] as List?) ?? const []) Subscription.fromJson(e as Map<String, dynamic>)];
+    return SubCalendar(
         firstEditable: parseYmd(j['firstEditableDay'] as String),
         cutoffHour: (j['cutoffHour'] as num?)?.toInt() ?? 21,
-        subscriptions: [for (final e in (j['subscriptions'] as List?) ?? const []) Subscription.fromJson(e as Map<String, dynamic>)],
-        days: [for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)],
+        subscriptions: subs,
+        days: _real([for (final e in (j['days'] as List?) ?? const []) SubDay.fromJson(e as Map<String, dynamic>)], subs),
         pack: j['pack'] is Map<String, dynamic> ? SubPack.fromJson(j['pack'] as Map<String, dynamic>) : null,
         vacationDays: [for (final d in (j['vacationDays'] as List?) ?? const []) parseYmd(d as String)],
         deliverTo: (j['deliverTo'] as Map?)?['address'] as String?,
         deliverNotes: ((j['deliverTo'] as Map?)?['notes'] as String?) ?? '',
       );
+  }
 }
 
 /// How long one subscription payment covers: weeks, months, or a number of days (up to a date the customer picked).

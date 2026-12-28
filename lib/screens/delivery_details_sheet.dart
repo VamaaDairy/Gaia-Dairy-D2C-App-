@@ -102,7 +102,6 @@ class _DeliverySheetState extends ConsumerState<_DeliverySheet> {
     final book = ref.watch(addressesProvider);
     final to = _to(book);
     final waiting = book.list == null && book.error == null;
-    final hasOthers = ref.watch(subscriptionsProvider.select((s) => s.hasAny));
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
@@ -120,11 +119,6 @@ class _DeliverySheetState extends ConsumerState<_DeliverySheet> {
               onPressed: _busy ? null : () => _change(book),
               style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 40)),
               child: Text(to == null ? 'Add the address we deliver to' : 'Deliver to a different address', style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-          if (hasOthers)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 4),
-              child: Text('All your subscriptions come together, to this address.', style: TextStyle(color: Brand.muted, fontSize: 13, height: 1.35)),
             ),
           const SizedBox(height: 12),
           TextField(
