@@ -228,15 +228,6 @@ class AccountStore extends Notifier<Account> {
     return fresh;
   }
 
-  /// Pay in cash after all: the order goes ahead as cash on delivery.
-  Future<Order> payInCash(Order o) async {
-    final t = _token;
-    if (t == null) throw ApiException('Please sign in again.');
-    final fresh = await _api.payInCash(t, o.accessKey);
-    _put(fresh);
-    return fresh;
-  }
-
   /// The customer's stars for the delivery partner of a delivered order.
   Future<Order> rate(Order o, int stars, String note) async {
     final fresh = await _api.rateDelivery(o.accessKey, stars, note);

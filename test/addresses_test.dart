@@ -11,6 +11,7 @@ import 'package:gaia_shop/screens/edit_profile_screen.dart';
 import 'package:gaia_shop/screens/my_calendar_screen.dart';
 import 'package:gaia_shop/screens/subscribe_screen.dart';
 import 'package:gaia_shop/store/cart.dart';
+import 'package:gaia_shop/store/catalog.dart';
 import 'package:gaia_shop/store/core.dart';
 import 'package:gaia_shop/theme.dart';
 import 'package:http/http.dart' as http;
@@ -43,6 +44,8 @@ Future<ProviderContainer> _show(WidgetTester t, Widget screen, {Map<String, Obje
         jsonEncode(switch (key) {
           'GET /customer/addresses' => {'addresses': book ?? [_home, _work]},
           'POST /area' => {'ok': true},
+          'POST /cart/quote' => {'subtotal': 25, 'itemsTotal': 25, 'deliveryFee': 0, 'total': 25},
+          'GET /catalog' => {'shop': {'deliveryFee': 0, 'freeDeliveryAbove': 0, 'paymentMethods': ['cod', 'online']}, 'categories': [], 'products': [{'sku': 'M1', 'name': 'Gaia Milk', 'category': 'Milk', 'mrp': 25, 'price': 25}]},
           'GET /wallet' => {'balance': 500, 'entries': []},
           'GET /autopay' => {'state': 'active', 'required': true, 'available': true, 'kind': 'upi', 'charges': [], 'unpaid': 0},
           _ => <String, dynamic>{},
@@ -85,6 +88,7 @@ Map<String, dynamic> _calendar({List<String> vacation = const [], Map<String, dy
 void main() {
   testWidgets('checkout shows the saved address and can send one order to another one', (t) async {
     final c = await _show(t, const SizedBox());
+    await t.runAsync(() => c.read(catalogProvider.notifier).load()); // as the home screen does
     c.read(cartProvider.notifier).add(_milk);
     await t.pumpWidget(UncontrolledProviderScope(container: c, child: MaterialApp(theme: buildTheme(), home: const CheckoutScreen())));
     await _settle(t);
@@ -95,8 +99,11 @@ void main() {
     await _settle(t);
     expect(find.text('7B, Shankar Nagar, Raipur, Chhattisgarh'), findsOneWidget);
     await t.enterText(find.widgetWithText(TextField, 'Delivery instructions (optional)'), 'Leave at the gate');
+    await t.tap(find.text('Pay from Gaia wallet'));
+    await _settle(t);
     await t.tap(find.text('Place order'));
     await _settle(t);
+    expect(_sent['POST /orders']!['paymentMethod'], 'wallet');
     expect(_sent['POST /orders']!['addressId'], 2);
     expect(_sent['POST /orders']!['address'], startsWith('7B'));
     expect(_sent['POST /orders']!['notes'], 'Leave at the gate');
