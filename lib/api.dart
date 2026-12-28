@@ -89,7 +89,8 @@ class Api {
   }) async {
     final body = jsonEncode({
       // online: the order waits for its payment (startPayment) before it reaches the team;
-      // wallet: paid at once from the Gaia wallet (the server refuses it when the balance is short)
+      // wallet: paid at once from the Gaia wallet (the server refuses it when the balance is short);
+      // neither: an order offers made free, which the server keeps as 'cod' with nothing to pay
       'paymentMethod': payWallet ? 'wallet' : payOnline ? 'online' : 'cod',
       'name': customer.name,
       'phone': customer.phone,
@@ -118,10 +119,6 @@ class Api {
 
   /// Asks the server to check the payment with Easebuzz (never trusting the phone) and returns the order.
   Future<Order> checkPayment(String accessKey) async => Order.fromJson(await _send(() => _http.post(_u('/orders/$accessKey/payment'), headers: _json)));
-
-  /// Pay in cash after all: an order awaiting payment is placed as cash on delivery.
-  Future<Order> payInCash(String token, String accessKey) async =>
-      Order.fromJson(await _send(() => _http.post(_u('/orders/$accessKey/cash'), headers: {..._json, 'authorization': 'Bearer $token'})));
 
   /// Rate the delivery partner of a delivered order: 1-5 stars and an optional note.
   Future<Order> rateDelivery(String accessKey, int stars, String note) async =>

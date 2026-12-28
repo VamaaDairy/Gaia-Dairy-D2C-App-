@@ -33,10 +33,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   bool _placing = false;
 
-  /// Pay online (Easebuzz) rather than cash - the default whenever the server takes online payments.
-  bool _online = true;
-
-  /// Pay from the Gaia wallet (only when it holds enough for the whole order).
+  /// Pay from the Gaia wallet (only when it holds enough for the whole order) rather than online.
   bool _wallet = false;
   bool _detailsMissing = false;
 
@@ -116,6 +113,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return c.name.trim().length >= 2 && c.address.trim().length >= 10 && (!pinNeeded || c.lat != null);
   }
 
+  /// Offers can take the whole price off: such an order has nothing to pay and is placed at once.
+  /// (Never while the price is being worked out again, nor on a reply without the prices.)
+  bool _free() {
+    final q = ref.read(quoteProvider);
+    final v = q.value;
+    return !q.isLoading && v != null && v.subtotal > 0 && v.total == 0 && !ref.read(cartProvider).isEmpty;
+  }
+
   Future<void> _place() async {
     setState(() => _error = null);
     final who = ref.read(accountProvider).customer;
@@ -132,14 +137,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     setState(() => _placing = true);
     try {
       final wallet = _wallet;
-      final online = !wallet && _online && (ref.read(catalogProvider).catalog?.payOnline ?? false);
+      final online = !wallet && !_free();
       final code = ref.read(couponProvider);
       var order = await orders.place(who: who, notes: _notes.text, lines: lines, payOnline: online, payWallet: wallet, code: code, to: _to());
       if (wallet) ref.read(walletProvider.notifier).refresh();
       cart.clear();
       ref.read(couponProvider.notifier).remove();
       // the order exists, waiting for its money: pay now; if it does not go through, the order screen
-      // offers to try again or to pay in cash
+      // offers to try again
       if (online) {
         try {
           order = await orders.payOnline(order);
@@ -187,7 +192,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       });
     }
     final wallet = _wallet && walletOk;
-    final online = payOnline && _online && !wallet;
+    final free = _free();
+    final online = payOnline && !wallet && !free;
     ref.watch(accountProvider.select((a) => a.customer));
     ref.watch(addressesProvider);
     final who = _who();
@@ -264,8 +270,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ),
           const SizedBox(height: 18),
           const _Step('3', 'Payment'),
+          if (free)
+            const Text('Nothing to pay for this order', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
           // every account has a wallet (₹0 for most): always shown, chosen only when it covers the whole order
-          if (walletBal != null) ...[
+          if (walletBal != null && !free) ...[
             Opacity(
               opacity: walletOk ? 1 : 0.55,
               child: _PayOption(
@@ -282,29 +290,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ),
             const SizedBox(height: 10),
           ],
-          if (payOnline) ...[
+          if (payOnline && !free)
             _PayOption(
               icon: Icons.account_balance_wallet_outlined,
               title: 'Pay online',
               sub: 'UPI, cards, net banking - secured by Easebuzz',
               selected: online,
-              onTap: () => setState(() {
-                _online = true;
-                _wallet = false;
-              }),
+              onTap: () => setState(() => _wallet = false),
             ),
-            const SizedBox(height: 10),
-          ],
-          _PayOption(
-            icon: Icons.payments_outlined,
-            title: 'Cash on delivery',
-            sub: 'Pay when your order arrives',
-            selected: !wallet && (!_online || !payOnline),
-            onTap: () => setState(() {
-              _online = false;
-              _wallet = false;
-            }),
-          ),
+          if (!payOnline && !free)
+            const Text('Online payment is not available right now. Please try again later.', style: TextStyle(fontSize: 13.5, color: Brand.muted, height: 1.4)),
           const SizedBox(height: 18),
           const CartOffers(),
           const SizedBox(height: 12),
@@ -315,12 +310,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         child: Row(children: [
           Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(rupees(total), style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-            Text('$count ${count == 1 ? 'item' : 'items'} · ${wallet ? 'wallet' : online ? 'online' : 'cash'}', style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
+            Text('$count ${count == 1 ? 'item' : 'items'} · ${wallet ? 'wallet' : free ? 'nothing to pay' : 'online'}', style: const TextStyle(fontSize: 12, color: Brand.muted, fontWeight: FontWeight.w600)),
           ]),
           const SizedBox(width: 16),
           Expanded(
             child: FilledButton(
-              onPressed: _placing || _outside != null ? null : _place,
+              onPressed: _placing || _outside != null || !(wallet || online || free) ? null : _place,
               style: FilledButton.styleFrom(backgroundColor: Brand.veg),
               child: _placing
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))

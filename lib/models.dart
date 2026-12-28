@@ -88,7 +88,7 @@ class Catalog {
   /// Refer & Earn as the office set it; null while it is off.
   final ReferralOffer? referral;
 
-  /// The server can take online payments (Easebuzz); otherwise only cash on delivery.
+  /// The server can take online payments (Easebuzz); otherwise only the Gaia wallet.
   final bool payOnline;
   final List<MenuCategory> categories;
   final List<Product> products;

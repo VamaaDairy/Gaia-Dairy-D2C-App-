@@ -17,7 +17,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _catalog = {
-  'shop': {'name': 'Gaia', 'deliveryFee': 20, 'freeDeliveryAbove': 200},
+  'shop': {'name': 'Gaia', 'deliveryFee': 20, 'freeDeliveryAbove': 200, 'paymentMethods': ['cod', 'online']},
   'categories': [
     {'name': 'Milk', 'image': null, 'count': 1},
     {'name': 'Paneer', 'image': null, 'count': 1},
@@ -187,7 +187,7 @@ void main() {
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
       expect(find.text('Add your details'), findsOneWidget);
-      await tester.tap(find.textContaining('Place order'));
+      await tester.tap(find.textContaining('Pay ₹'));
       await tester.pumpAndSettle();
       expect(find.text('Edit profile'), findsOneWidget);
       await tester.tap(find.text('Save changes'));
@@ -206,7 +206,7 @@ void main() {
       expect(find.text('Checkout'), findsOneWidget);
       expect(find.text('Asha Verma'), findsOneWidget);
       expect(sentBody, isNull); // saving the profile does not place the order by itself
-      await tester.tap(find.textContaining('Place order'));
+      await tester.tap(find.textContaining('Pay ₹'));
       await tester.pumpAndSettle();
 
       // only sku + qty went to the server - never a price
@@ -270,6 +270,7 @@ void main() {
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
       expect(find.text('Pay online'), findsOneWidget);
+      expect(find.textContaining('ash on delivery'), findsNothing);
       expect(find.text('Flat 4, Test Colony, Raipur'), findsOneWidget); // from the saved profile
       await tester.tap(find.textContaining('Pay ₹'));
       await tester.pumpAndSettle();
@@ -300,7 +301,7 @@ void main() {
       await tester.tap(find.textContaining('Proceed to checkout'));
       await tester.pumpAndSettle();
       expect(find.text('Flat 4, Test Colony, Raipur'), findsOneWidget); // from the saved profile
-      await tester.tap(find.textContaining('Place order'));
+      await tester.tap(find.textContaining('Pay ₹'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('no longer available'), findsOneWidget);

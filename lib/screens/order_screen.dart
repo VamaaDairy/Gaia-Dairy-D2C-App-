@@ -92,10 +92,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   bool _paying = false;
 
   /// Pays the order online now (Easebuzz checkout); the server confirms whether it went through.
-  Future<void> _payNow() => _payWith((a) => a.payOnline(_order), failed: 'The payment did not go through. Try again, or pay in cash.');
-
-  /// Gives up on paying online: the order goes ahead as cash on delivery.
-  Future<void> _payCash() => _payWith((a) => a.payInCash(_order));
+  Future<void> _payNow() => _payWith((a) => a.payOnline(_order), failed: 'The payment did not go through. Please try again.');
 
   Future<void> _payWith(Future<Order> Function(AccountStore a) job, {String? failed}) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -192,7 +189,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         ? (o.paymentMethod == 'online' ? 'Paid online' : o.paymentMethod == 'wallet' ? 'Paid from your Gaia wallet' : o.paymentMethod == 'autopay' ? 'Paid by autopay' : 'Paid in cash')
         : o.paymentStatus == 'refunded'
             ? (o.paymentMethod == 'wallet' ? 'Refunded to your Gaia wallet' : 'Refunded')
-            : (cancelled
+            : (cancelled || o.total == 0
                 ? 'Nothing to pay'
                 : (awaiting ? 'Waiting for your payment' : (o.paymentMethod == 'autopay' ? 'Paid by autopay after delivery - nothing to pay at the door' : 'Pay in cash on delivery')));
     final canTip = r != null && (o.tip != null || o.tipAmounts.isNotEmpty);
@@ -255,8 +252,6 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
                         : Text('Pay ${rupees(o.total)} now'),
                   ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(onPressed: _paying ? null : _payCash, child: const Text('Pay in cash on delivery instead')),
                 ],
               ]),
             ),
