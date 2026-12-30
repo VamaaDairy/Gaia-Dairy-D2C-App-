@@ -940,3 +940,21 @@ class PaymentMarks extends StatelessWidget {
         ],
       );
 }
+
+/// A category's photo on its circle: cream, and the same Gaia blue as the tile round it while [chosen], so no other
+/// colour shows between the two.
+class CategoryPhoto extends StatelessWidget {
+  const CategoryPhoto({super.key, required this.url, required this.chosen});
+  final String? url;
+  final bool chosen;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+        aspectRatio: 1,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(color: chosen ? Brand.accent : Brand.disc, shape: BoxShape.circle),
+          child: ProductImage(url: url, radius: 0, fit: BoxFit.contain, transparent: true),
+        ),
+      );
+}

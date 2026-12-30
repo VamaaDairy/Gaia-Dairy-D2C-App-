@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gaia_shop/models.dart';
 import 'package:gaia_shop/screens/home_screen.dart';
+import 'package:gaia_shop/theme.dart';
+import 'package:gaia_shop/widgets.dart';
 
 void main() {
   const names = ['Milk', 'Plain Dahi', 'Kadhi Dahi', 'Paneer', 'Low Fat Paneer', 'Ghee', 'Khowa', 'Lassi', 'Masala Chaas', 'Peda', 'Shahi Rabdi', 'Shrikhand 6 pc'];
@@ -37,5 +39,17 @@ void main() {
     await t.tap(find.text('Ghee'));
     await t.pump(const Duration(seconds: 1));
     expect(got, 'Ghee');
+  });
+
+  testWidgets('pressed, the tile and the circle are the same blue, with no cream between', (t) async {
+    await show(t, 360, 12);
+    Color circle() => ((t.widget<AnimatedContainer>(find.descendant(of: find.byType(CategoryPhoto).first, matching: find.byType(AnimatedContainer))).decoration!) as BoxDecoration).color!;
+    expect(circle(), Brand.disc);
+    final g = await t.startGesture(t.getCenter(find.text('Milk')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(circle(), Brand.accent);
+    await g.up();
+    await t.pump(const Duration(seconds: 1));
+    expect(circle(), Brand.disc);
   });
 }

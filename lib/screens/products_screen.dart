@@ -264,7 +264,7 @@ class _RailItem extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
           decoration: BoxDecoration(color: selected ? Brand.accent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
           child: Column(children: [
-            AspectRatio(aspectRatio: 1, child: ProductImage(url: category.image, radius: 0, fit: BoxFit.contain, transparent: true)),
+            CategoryPhoto(url: category.image, chosen: selected),
             const SizedBox(height: 6),
             Text(
               category.name,

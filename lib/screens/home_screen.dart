@@ -337,7 +337,7 @@ class CategoryGrid extends StatelessWidget {
           heightFactor: 1,
           child: SizedBox(
             width: w * cols,
-            child: Wrap(runSpacing: 14, children: [
+            child: Wrap(runSpacing: 6, children: [
               for (final c in categories) SizedBox(width: w, child: _CategoryCard(label: c.name, image: c.image, onTap: () => onOpen(c.name))),
             ]),
           ),
@@ -345,7 +345,7 @@ class CategoryGrid extends StatelessWidget {
       });
 }
 
-/// One category: the photo as wide as its place in the grid. It dips a little while it is pressed.
+/// One category: the photo as wide as its place in the grid. Pressing it turns the whole tile Gaia blue, its name white.
 class _CategoryCard extends StatefulWidget {
   const _CategoryCard({required this.label, required this.image, required this.onTap});
   final String label;
@@ -367,23 +367,31 @@ class _CategoryCardState extends State<_CategoryCard> {
   Widget build(BuildContext context) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _press(true),
-        onTapUp: (_) => _press(false),
         onTapCancel: () => _press(false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _down ? 0.94 : 1,
+        onTap: () {
+          _press(true);
+          widget.onTap();
+          // stay blue a moment, so the tap reads, then let go
+          Future<void>.delayed(const Duration(milliseconds: 220), () {
+            if (mounted) _press(false);
+          });
+        },
+        child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          padding: const EdgeInsets.fromLTRB(3, 4, 3, 6),
+          decoration: BoxDecoration(color: _down ? Brand.accent : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+          child: SizedBox(
+            width: double.infinity,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AspectRatio(aspectRatio: 1, child: ProductImage(url: widget.image, radius: 0, fit: BoxFit.contain, transparent: true)),
+              CategoryPhoto(url: widget.image, chosen: _down),
               const SizedBox(height: 6),
               Text(
                 widget.label,
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w700, color: Brand.ink),
+                style: TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w700, color: _down ? Colors.white : Brand.ink),
               ),
             ]),
           ),
