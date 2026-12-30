@@ -18,6 +18,7 @@ class Brand {
   static const Color faint = Color(0xFFA2A6CC);
   static const Color line = Color(0xFFE6E2CC);
   static const Color surface = Color(0xFFEFECD9); // a shade darker than the page, for soft panels
+  static const Color disc = Color(0xFFEFECD9); // the circle behind a category's photo, a shade deeper than the page
   static const Color page = Color(0xFFF7F5E8); // the website's cream
   static const Color title = Color(0xFF2F3992); // product names: the Gaia blue, as every other text (not the near-black)
   static const Color lavender = Color(0xFFF7F5E8);
