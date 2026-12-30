@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -268,21 +269,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       ],
       if (!searching && catalog.categories.length > 1) ...[
         const SliverToBoxAdapter(child: SiteTitle('Shop By Category', subtitle: 'From Morning Chai To Evening Dessert')),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 124,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: catalog.categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, i) {
-                final c = catalog.categories[i];
-                return _CategoryCard(label: c.name, image: c.image, selected: i == 0, onTap: () => widget.onOpenCategory(c.name));
-              },
-            ),
-          ),
-        ),
+        SliverToBoxAdapter(child: CategoryGrid(categories: catalog.categories, onOpen: widget.onOpenCategory)),
       ],
       // the subscriptions calendar stays
       if (!searching) const SliverToBoxAdapter(child: QuickCalendar()),
@@ -334,36 +321,69 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   }
 }
 
-/// A category as before: a round photo with a ring when chosen, its name below.
-class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({required this.label, required this.image, required this.selected, required this.onTap});
+/// Every category in one grid, all in view: big photos of the real packs on a cream circle, the name below. Three across
+/// for a short list, four for a long one, more on a tablet.
+class CategoryGrid extends StatelessWidget {
+  const CategoryGrid({super.key, required this.categories, required this.onOpen});
+  final List<MenuCategory> categories;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final n = categories.length;
+        final cols = box.maxWidth >= 600 ? 7 : (n == 4 || n > 6 ? 4 : 3);
+        final w = math.min((box.maxWidth - 16) / cols, 132.0);
+        return Center(
+          heightFactor: 1,
+          child: SizedBox(
+            width: w * cols,
+            child: Wrap(runSpacing: 14, children: [
+              for (final c in categories) SizedBox(width: w, child: _CategoryCard(label: c.name, image: c.image, onTap: () => onOpen(c.name))),
+            ]),
+          ),
+        );
+      });
+}
+
+/// One category: the photo as wide as its place in the grid. It dips a little while it is pressed.
+class _CategoryCard extends StatefulWidget {
+  const _CategoryCard({required this.label, required this.image, required this.onTap});
   final String label;
   final String? image;
-  final bool selected;
   final VoidCallback onTap;
 
   @override
+  State<_CategoryCard> createState() => _CategoryCardState();
+}
+
+class _CategoryCardState extends State<_CategoryCard> {
+  bool _down = false;
+
+  void _press(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: Container(
-            width: 88,
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-            decoration: BoxDecoration(
-              // the chosen category on a solid Gaia-blue tile, as on the Products tab
-              color: selected ? Brand.accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(16),
-            ),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _down ? 0.94 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(width: 68, height: 64, child: ProductImage(url: image, radius: 10, fit: BoxFit.contain, transparent: true)),
+              AspectRatio(aspectRatio: 1, child: ProductImage(url: widget.image, radius: 0, fit: BoxFit.contain, transparent: true)),
               const SizedBox(height: 6),
               Text(
-                label,
-                maxLines: 1,
+                widget.label,
+                maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14.5, height: 1.15, fontWeight: FontWeight.w700, color: selected ? Colors.white : Brand.muted),
+                style: const TextStyle(fontSize: 13, height: 1.2, fontWeight: FontWeight.w700, color: Brand.ink),
               ),
             ]),
           ),
